@@ -1,5 +1,5 @@
 export const MARKETING_REPORT_TIME_ZONE = "Europe/London";
-export const MARKETING_REPORT_HOUR = 9;
+export const MARKETING_REPORT_HOUR = 16;
 export const MARKETING_REPORT_MINUTE = 0;
 
 export function monthlyMarketingReportFilename(month: string): string {
@@ -45,8 +45,8 @@ export function dueMarketingReportMonth(now: Date): string | null {
   }
 
   const local = londonDateParts(now);
-  if (local.day !== 1 || local.hour < MARKETING_REPORT_HOUR) return null;
+  const lastDayOfMonth = new Date(Date.UTC(local.year, local.month, 0)).getUTCDate();
+  if (local.day !== lastDayOfMonth || local.hour < MARKETING_REPORT_HOUR) return null;
 
-  const previousMonth = new Date(Date.UTC(local.year, local.month - 2, 1));
-  return `${previousMonth.getUTCFullYear()}-${String(previousMonth.getUTCMonth() + 1).padStart(2, "0")}`;
+  return `${local.year}-${String(local.month).padStart(2, "0")}`;
 }

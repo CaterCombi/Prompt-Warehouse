@@ -39,6 +39,6 @@ export function scheduleMonthlyMarketingReportSharePointUpload() {
     hour: MARKETING_REPORT_HOUR,
     minute: MARKETING_REPORT_MINUTE,
     timeZone: MARKETING_REPORT_TIME_ZONE,
-    dayOfMonth: 1,
+    dayOfMonth: "last",
   }, "Monthly Marketing SharePoint upload scheduled");
 }
