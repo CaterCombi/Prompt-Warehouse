@@ -29,7 +29,9 @@ export const LoginResponse = zod.object({
   "user": zod.object({
   "id": zod.string(),
   "username": zod.string(),
-  "displayName": zod.string()
+  "displayName": zod.string(),
+  "isAdmin": zod.boolean(),
+  "accountsAccess": zod.boolean()
 })
 })
 
@@ -40,7 +42,9 @@ export const LoginResponse = zod.object({
 export const GetMeResponse = zod.object({
   "id": zod.string(),
   "username": zod.string(),
-  "displayName": zod.string()
+  "displayName": zod.string(),
+  "isAdmin": zod.boolean(),
+  "accountsAccess": zod.boolean()
 })
 
 
@@ -90,21 +94,18 @@ export const CreateAssetBody = zod.object({
 
 
 /**
- * @summary List Rational product combinations with exactly one available AMT asset
+ * @summary List low-stock Rational combi oven and vent product combinations
  */
 export const GetLowStockProductsResponseItem = zod.object({
   "key": zod.string(),
   "brand": zod.string(),
   "model": zod.string(),
   "shopifySize": zod.string(),
+  "displaySection": zod.enum(['size', 'vents']).describe('Dashboard area for the combination; vent products appear in a separate horizontal section below all size columns.'),
   "amtSize": zod.string(),
   "fuel": zod.string(),
-  "availableCount": zod.number(),
-  "assetNumbers": zod.array(zod.string()),
-  "recommendations": zod.array(zod.object({
-  "assetNumber": zod.string(),
-  "status": zod.string()
-}))
+  "physicalStockCount": zod.number().describe('Count of matching AMT assets with status Available, Priority, Cleaning, On the Bay, Refurbishment, or Reserved; measures in-building stock, not Shopify availability.'),
+  "assetNumbers": zod.array(zod.string())
 })
 export const GetLowStockProductsResponse = zod.array(GetLowStockProductsResponseItem)
 
@@ -194,10 +195,11 @@ export const GetSyncOverviewResponse = zod.object({
   "shopName": zod.string(),
   "shopDomain": zod.string(),
   "publicationName": zod.string(),
+  "currencyCode": zod.string(),
   "summary": zod.object({
   "amtTotal": zod.number(),
-  "amtAvailable": zod.number(),
-  "amtBooked": zod.number(),
+  "amtAvailable": zod.number().describe('Count of Available assets plus Reserved Rational combi ovens and AMT-listed vent models treated as available for Shopify publishing.'),
+  "amtBooked": zod.number().describe('Count of assets whose AMT status is Booked; Booked remains unavailable like Sold.'),
   "shopifyProducts": zod.number(),
   "matched": zod.number(),
   "readyToSell": zod.number(),
@@ -217,9 +219,22 @@ export const GetSyncOverviewResponse = zod.object({
   "shopifyProductTitle": zod.string().nullable(),
   "shopifyProductStatus": zod.string().nullable(),
   "shopifyPublished": zod.boolean().nullable(),
+  "shopifyWebsiteVisible": zod.boolean().nullable(),
+  "amtSalePrice": zod.number().nullable(),
+  "shopifyPrice": zod.number().nullable(),
+  "priceMismatch": zod.boolean().nullable(),
   "action": zod.enum(['ready', 'unpublish', 'publish', 'missing_in_shopify', 'missing_in_amt']),
   "reason": zod.string()
-}))
+})),
+  "refurbishmentWebsiteGaps": zod.array(zod.object({
+  "key": zod.string(),
+  "manufacturer": zod.string(),
+  "model": zod.string(),
+  "size": zod.string(),
+  "fuel": zod.string(),
+  "missingAssetNumbers": zod.array(zod.string()),
+  "hiddenAssetNumbers": zod.array(zod.string())
+})).describe('Model variants with Refurbishment assets and no visible Shopify listing for the manufacturer, model, size, and fuel combination.')
 })
 
 
@@ -230,8 +245,8 @@ export const RunSyncResponse = zod.object({
   "checkedAt": zod.string(),
   "summary": zod.object({
   "amtTotal": zod.number(),
-  "amtAvailable": zod.number(),
-  "amtBooked": zod.number(),
+  "amtAvailable": zod.number().describe('Count of Available assets plus Reserved Rational combi ovens and AMT-listed vent models treated as available for Shopify publishing.'),
+  "amtBooked": zod.number().describe('Count of assets whose AMT status is Booked; Booked remains unavailable like Sold.'),
   "shopifyProducts": zod.number(),
   "matched": zod.number(),
   "readyToSell": zod.number(),
@@ -266,7 +281,21 @@ export const GetServiceDeskSummaryResponse = zod.object({
   "lastSchedulePollAt": zod.coerce.date().nullable(),
   "lastSchedulePollStatus": zod.enum(['never', 'ok', 'error']),
   "consecutiveSchedulePollFailures": zod.number(),
-  "lastSchedulePollFailureAt": zod.coerce.date().nullable()
+  "lastSchedulePollFailureAt": zod.coerce.date().nullable(),
+  "monthlyAllJobsReportStatus": zod.enum(['never', 'missing', 'fresh', 'stale']).describe('Freshness of the latest observed monthly Joblogic All Jobs export.'),
+  "monthlyAllJobsReportFilename": zod.string().nullable(),
+  "monthlyAllJobsReportModifiedAt": zod.coerce.date().nullable(),
+  "monthlyAllJobsReportAgeDays": zod.number().nullable(),
+  "monthlyAllJobsReportMaxAgeDays": zod.number().nullable(),
+  "monthlyAllJobsReportObservedAt": zod.coerce.date().nullable(),
+  "monthlyAllJobsReportCheckStatus": zod.enum(['never', 'success', 'failed']).describe('Outcome of the latest scheduled monthly Joblogic All Jobs source check.'),
+  "monthlyAllJobsReportCheckAt": zod.coerce.date().nullable(),
+  "monthlyAllJobsReportHistory": zod.array(zod.object({
+  "filename": zod.string().nullable(),
+  "modifiedAt": zod.coerce.date().nullable(),
+  "ageDays": zod.number().nullable(),
+  "status": zod.enum(['missing', 'fresh', 'stale'])
+}))
 })
 
 
@@ -368,6 +397,63 @@ export const UploadServiceDeskCsvResponse = zod.object({
   "filename": zod.string(),
   "rowsImported": zod.number(),
   "kind": zod.string().optional()
+})
+
+
+export const GetServiceDeskCostEstimatesResponseItem = zod.object({
+  "jobRef": zod.string(),
+  "site": zod.string().nullable(),
+  "postcode": zod.string().nullable(),
+  "jobStatus": zod.string().nullable(),
+  "completedAt": zod.coerce.date().nullable(),
+  "reportedTotalCost": zod.number().nullable(),
+  "reportedComponents": zod.record(zod.string(), zod.unknown()),
+  "manualComponents": zod.record(zod.string(), zod.unknown()),
+  "manualNote": zod.string().nullable(),
+  "importedAt": zod.coerce.date().nullable(),
+  "updatedAt": zod.coerce.date()
+})
+export const GetServiceDeskCostEstimatesResponse = zod.array(GetServiceDeskCostEstimatesResponseItem)
+
+
+export const UploadServiceDeskCostReportQueryParams = zod.object({
+  "filename": zod.coerce.string(),
+  "kind": zod.enum(['all_in_job', 'engineer_cost'])
+})
+
+export const UploadServiceDeskCostReportResponse = zod.object({
+  "filename": zod.string(),
+  "kind": zod.enum(['all_in_job', 'engineer_cost']),
+  "rowsImported": zod.number(),
+  "jobsMatched": zod.number()
+})
+
+
+export const UpdateServiceDeskManualCostsParams = zod.object({
+  "jobRef": zod.coerce.string()
+})
+
+export const updateServiceDeskManualCostsBodyNoteMax = 500;
+
+
+
+export const UpdateServiceDeskManualCostsBody = zod.object({
+  "components": zod.record(zod.string(), zod.unknown()),
+  "note": zod.string().max(updateServiceDeskManualCostsBodyNoteMax).nullable()
+})
+
+export const UpdateServiceDeskManualCostsResponse = zod.object({
+  "jobRef": zod.string(),
+  "site": zod.string().nullable(),
+  "postcode": zod.string().nullable(),
+  "jobStatus": zod.string().nullable(),
+  "completedAt": zod.coerce.date().nullable(),
+  "reportedTotalCost": zod.number().nullable(),
+  "reportedComponents": zod.record(zod.string(), zod.unknown()),
+  "manualComponents": zod.record(zod.string(), zod.unknown()),
+  "manualNote": zod.string().nullable(),
+  "importedAt": zod.coerce.date().nullable(),
+  "updatedAt": zod.coerce.date()
 })
 
 
@@ -543,12 +629,13 @@ export const GenerateEngineerReportResponse = zod.object({
 export const getMarketingOverviewQueryRangeDefault = `30d`;
 export const getMarketingOverviewQueryPeriodDefault = `rolling`;
 export const getMarketingOverviewQueryMonthRegExp = new RegExp('^\\d{4}-(0[1-9]|1[0-2])$');
-
+export const getMarketingOverviewQueryFreshDefault = false;
 
 export const GetMarketingOverviewQueryParams = zod.object({
-  "range": zod.enum(['7d', '30d', '90d']).default(getMarketingOverviewQueryRangeDefault),
+  "range": zod.enum(['7d', '30d', '60d', '90d']).default(getMarketingOverviewQueryRangeDefault),
   "period": zod.enum(['rolling', 'month']).default(getMarketingOverviewQueryPeriodDefault),
-  "month": zod.coerce.string().regex(getMarketingOverviewQueryMonthRegExp).optional().describe('Calendar month in YYYY-MM format when period is month.')
+  "month": zod.coerce.string().regex(getMarketingOverviewQueryMonthRegExp).optional().describe('Calendar month in YYYY-MM format when period is month.'),
+  "fresh": zod.coerce.boolean().default(getMarketingOverviewQueryFreshDefault).describe('Bypass the short-lived marketing source cache and read connected sources again.')
 })
 
 export const GetMarketingOverviewResponse = zod.object({
@@ -596,7 +683,8 @@ export const GetMarketingOverviewResponse = zod.object({
   "name": zod.string(),
   "label": zod.string(),
   "status": zod.enum(['sample', 'connected', 'needs_connection']),
-  "lastSynced": zod.string()
+  "lastSynced": zod.string(),
+  "dataThrough": zod.string().optional().describe('Latest date included in the source\'s reporting window, when known.')
 })),
   "recommendations": zod.array(zod.object({
   "id": zod.string(),
@@ -868,6 +956,817 @@ export const UpdateMarketingRecommendationResponse = zod.object({
   "status": zod.enum(['open', 'in_progress', 'done', 'dismissed']),
   "metric": zod.string(),
   "isSample": zod.boolean()
+})
+
+
+/**
+ * @summary Search Creditsafe for a UK company by name or number
+ */
+export const searchAccountsCompanyBodyQueryMax = 200;
+
+
+
+export const SearchAccountsCompanyBody = zod.object({
+  "query": zod.string().min(1).max(searchAccountsCompanyBodyQueryMax)
+})
+
+export const SearchAccountsCompanyResponse = zod.object({
+  "searchType": zod.enum(['name', 'number']),
+  "normalizedQuery": zod.string(),
+  "environment": zod.enum(['sandbox', 'production']),
+  "matches": zod.array(zod.object({
+  "connectId": zod.string(),
+  "companyNumber": zod.string().nullable(),
+  "name": zod.string(),
+  "status": zod.string().nullable(),
+  "address": zod.string().nullable()
+}))
+})
+
+
+/**
+ * @summary Retrieve Creditsafe report details for a selected company
+ */
+export const requestAccountsCompanyReportBodyConnectIdMax = 200;
+
+
+
+export const RequestAccountsCompanyReportBody = zod.object({
+  "connectId": zod.string().min(1).max(requestAccountsCompanyReportBodyConnectIdMax)
+})
+
+export const RequestAccountsCompanyReportResponse = zod.object({
+  "connectId": zod.string(),
+  "companyName": zod.string().nullable(),
+  "companyNumber": zod.string().nullable(),
+  "companyStatus": zod.string().nullable(),
+  "creditScore": zod.number().nullable(),
+  "ratingBand": zod.string().nullable(),
+  "ratingDescription": zod.string().nullable(),
+  "creditLimit": zod.number().nullable(),
+  "incorporationDate": zod.string().nullable(),
+  "yearsTrading": zod.number().nullable(),
+  "latestAccountsDate": zod.string().nullable(),
+  "ccjCount12m": zod.number().nullable(),
+  "ccjValue12m": zod.number().nullable(),
+  "directors": zod.array(zod.object({
+  "name": zod.string(),
+  "role": zod.string().nullable(),
+  "appointedOn": zod.string().nullable(),
+  "resignedOn": zod.string().nullable()
+})),
+  "environment": zod.enum(['sandbox', 'production']),
+  "checkedAt": zod.string()
+})
+
+
+/**
+ * @summary Run and save a Creditsafe credit check
+ */
+export const runAccountsCreditCheckBodyQueryMax = 200;
+
+export const runAccountsCreditCheckBodyConnectIdMax = 200;
+
+export const runAccountsCreditCheckBodyMonthlyRentalMin = 0;
+
+export const runAccountsCreditCheckBodyHubSpotDealIdMax = 100;
+
+
+
+export const RunAccountsCreditCheckBody = zod.object({
+  "query": zod.string().min(1).max(runAccountsCreditCheckBodyQueryMax),
+  "connectId": zod.string().min(1).max(runAccountsCreditCheckBodyConnectIdMax).optional(),
+  "monthlyRental": zod.number().min(runAccountsCreditCheckBodyMonthlyRentalMin).optional(),
+  "hubSpotDealId": zod.string().min(1).max(runAccountsCreditCheckBodyHubSpotDealIdMax).optional(),
+  "unresolvedMatch": zod.boolean().optional()
+})
+
+export const RunAccountsCreditCheckResponse = zod.object({
+  "matches": zod.array(zod.object({
+  "connectId": zod.string(),
+  "companyNumber": zod.string().nullable(),
+  "name": zod.string(),
+  "status": zod.string().nullable(),
+  "address": zod.string().nullable()
+})),
+  "selectionRequired": zod.boolean(),
+  "check": zod.union([zod.object({
+  "id": zod.number(),
+  "createdAt": zod.string(),
+  "checkedBy": zod.string(),
+  "searchQuery": zod.string(),
+  "companyNumber": zod.string().nullable(),
+  "connectId": zod.string().nullable(),
+  "companyName": zod.string().nullable(),
+  "companyStatus": zod.string().nullable(),
+  "creditScore": zod.number().nullable(),
+  "ratingBand": zod.string().nullable(),
+  "creditLimit": zod.number().nullable(),
+  "yearsTrading": zod.number().nullable(),
+  "ccjCount12m": zod.number().nullable(),
+  "ccjValue12m": zod.number().nullable(),
+  "monthlyRental": zod.number().nullable(),
+  "decision": zod.enum(['APPROVE', 'REFER', 'DECLINE']),
+  "effectiveDecision": zod.enum(['APPROVE', 'REFER', 'DECLINE']),
+  "reasons": zod.array(zod.string()),
+  "overrideDecision": zod.union([zod.enum(['APPROVE', 'DECLINE']),zod.null()]),
+  "overrideBy": zod.string().nullable(),
+  "overrideNote": zod.string().nullable(),
+  "hubspotCompanyId": zod.string().nullable(),
+  "hubspotDealId": zod.string().nullable(),
+  "hubspotSyncStatus": zod.enum(['not_requested', 'succeeded', 'failed']),
+  "hubspotSyncError": zod.string().nullable(),
+  "environment": zod.enum(['sandbox', 'production']),
+  "isStale": zod.boolean()
+}),zod.null()]),
+  "hubspotWarning": zod.string().nullable()
+})
+
+
+/**
+ * @summary List saved Creditsafe checks
+ */
+export const getAccountsCreditChecksQuerySearchMax = 200;
+
+
+
+export const GetAccountsCreditChecksQueryParams = zod.object({
+  "search": zod.coerce.string().max(getAccountsCreditChecksQuerySearchMax).optional()
+})
+
+export const GetAccountsCreditChecksResponse = zod.object({
+  "checks": zod.array(zod.object({
+  "id": zod.number(),
+  "createdAt": zod.string(),
+  "checkedBy": zod.string(),
+  "searchQuery": zod.string(),
+  "companyNumber": zod.string().nullable(),
+  "connectId": zod.string().nullable(),
+  "companyName": zod.string().nullable(),
+  "companyStatus": zod.string().nullable(),
+  "creditScore": zod.number().nullable(),
+  "ratingBand": zod.string().nullable(),
+  "creditLimit": zod.number().nullable(),
+  "yearsTrading": zod.number().nullable(),
+  "ccjCount12m": zod.number().nullable(),
+  "ccjValue12m": zod.number().nullable(),
+  "monthlyRental": zod.number().nullable(),
+  "decision": zod.enum(['APPROVE', 'REFER', 'DECLINE']),
+  "effectiveDecision": zod.enum(['APPROVE', 'REFER', 'DECLINE']),
+  "reasons": zod.array(zod.string()),
+  "overrideDecision": zod.union([zod.enum(['APPROVE', 'DECLINE']),zod.null()]),
+  "overrideBy": zod.string().nullable(),
+  "overrideNote": zod.string().nullable(),
+  "hubspotCompanyId": zod.string().nullable(),
+  "hubspotDealId": zod.string().nullable(),
+  "hubspotSyncStatus": zod.enum(['not_requested', 'succeeded', 'failed']),
+  "hubspotSyncError": zod.string().nullable(),
+  "environment": zod.enum(['sandbox', 'production']),
+  "isStale": zod.boolean()
+}))
+})
+
+
+/**
+ * @summary Create a new check from a saved company
+ */
+
+
+
+export const RecheckAccountsCreditCheckParams = zod.object({
+  "checkId": zod.coerce.number().min(1)
+})
+
+export const RecheckAccountsCreditCheckResponse = zod.object({
+  "matches": zod.array(zod.object({
+  "connectId": zod.string(),
+  "companyNumber": zod.string().nullable(),
+  "name": zod.string(),
+  "status": zod.string().nullable(),
+  "address": zod.string().nullable()
+})),
+  "selectionRequired": zod.boolean(),
+  "check": zod.union([zod.object({
+  "id": zod.number(),
+  "createdAt": zod.string(),
+  "checkedBy": zod.string(),
+  "searchQuery": zod.string(),
+  "companyNumber": zod.string().nullable(),
+  "connectId": zod.string().nullable(),
+  "companyName": zod.string().nullable(),
+  "companyStatus": zod.string().nullable(),
+  "creditScore": zod.number().nullable(),
+  "ratingBand": zod.string().nullable(),
+  "creditLimit": zod.number().nullable(),
+  "yearsTrading": zod.number().nullable(),
+  "ccjCount12m": zod.number().nullable(),
+  "ccjValue12m": zod.number().nullable(),
+  "monthlyRental": zod.number().nullable(),
+  "decision": zod.enum(['APPROVE', 'REFER', 'DECLINE']),
+  "effectiveDecision": zod.enum(['APPROVE', 'REFER', 'DECLINE']),
+  "reasons": zod.array(zod.string()),
+  "overrideDecision": zod.union([zod.enum(['APPROVE', 'DECLINE']),zod.null()]),
+  "overrideBy": zod.string().nullable(),
+  "overrideNote": zod.string().nullable(),
+  "hubspotCompanyId": zod.string().nullable(),
+  "hubspotDealId": zod.string().nullable(),
+  "hubspotSyncStatus": zod.enum(['not_requested', 'succeeded', 'failed']),
+  "hubspotSyncError": zod.string().nullable(),
+  "environment": zod.enum(['sandbox', 'production']),
+  "isStale": zod.boolean()
+}),zod.null()]),
+  "hubspotWarning": zod.string().nullable()
+})
+
+
+/**
+ * @summary Record an administrator override for a referral
+ */
+
+
+
+export const OverrideAccountsCreditCheckParams = zod.object({
+  "checkId": zod.coerce.number().min(1)
+})
+
+export const overrideAccountsCreditCheckBodyNoteMax = 1000;
+
+
+
+export const OverrideAccountsCreditCheckBody = zod.object({
+  "decision": zod.enum(['APPROVE', 'DECLINE']),
+  "note": zod.string().min(1).max(overrideAccountsCreditCheckBodyNoteMax)
+})
+
+export const OverrideAccountsCreditCheckResponse = zod.object({
+  "id": zod.number(),
+  "createdAt": zod.string(),
+  "checkedBy": zod.string(),
+  "searchQuery": zod.string(),
+  "companyNumber": zod.string().nullable(),
+  "connectId": zod.string().nullable(),
+  "companyName": zod.string().nullable(),
+  "companyStatus": zod.string().nullable(),
+  "creditScore": zod.number().nullable(),
+  "ratingBand": zod.string().nullable(),
+  "creditLimit": zod.number().nullable(),
+  "yearsTrading": zod.number().nullable(),
+  "ccjCount12m": zod.number().nullable(),
+  "ccjValue12m": zod.number().nullable(),
+  "monthlyRental": zod.number().nullable(),
+  "decision": zod.enum(['APPROVE', 'REFER', 'DECLINE']),
+  "effectiveDecision": zod.enum(['APPROVE', 'REFER', 'DECLINE']),
+  "reasons": zod.array(zod.string()),
+  "overrideDecision": zod.union([zod.enum(['APPROVE', 'DECLINE']),zod.null()]),
+  "overrideBy": zod.string().nullable(),
+  "overrideNote": zod.string().nullable(),
+  "hubspotCompanyId": zod.string().nullable(),
+  "hubspotDealId": zod.string().nullable(),
+  "hubspotSyncStatus": zod.enum(['not_requested', 'succeeded', 'failed']),
+  "hubspotSyncError": zod.string().nullable(),
+  "environment": zod.enum(['sandbox', 'production']),
+  "isStale": zod.boolean()
+})
+
+
+/**
+ * @summary Get Creditsafe decision rules
+ */
+export const GetAccountsCreditCheckSettingsResponse = zod.object({
+  "approveMinScore": zod.number(),
+  "declineBelowScore": zod.number(),
+  "minYearsTradingForApprove": zod.number(),
+  "ccjLookbackMonths": zod.number(),
+  "creditLimitMonthsOfRental": zod.number(),
+  "recheckAfterDays": zod.number(),
+  "referralOwnerId": zod.string().nullable(),
+  "updatedBy": zod.string().nullable(),
+  "updatedAt": zod.string().nullable()
+})
+
+
+/**
+ * @summary Update Creditsafe decision rules
+ */
+export const updateAccountsCreditCheckSettingsBodyApproveMinScoreMin = 0;
+export const updateAccountsCreditCheckSettingsBodyApproveMinScoreMax = 100;
+
+export const updateAccountsCreditCheckSettingsBodyDeclineBelowScoreMin = 0;
+export const updateAccountsCreditCheckSettingsBodyDeclineBelowScoreMax = 100;
+
+export const updateAccountsCreditCheckSettingsBodyMinYearsTradingForApproveMin = 0;
+export const updateAccountsCreditCheckSettingsBodyMinYearsTradingForApproveMax = 100;
+
+export const updateAccountsCreditCheckSettingsBodyCcjLookbackMonthsMax = 120;
+
+export const updateAccountsCreditCheckSettingsBodyCreditLimitMonthsOfRentalMax = 60;
+
+export const updateAccountsCreditCheckSettingsBodyRecheckAfterDaysMax = 3650;
+
+export const updateAccountsCreditCheckSettingsBodyReferralOwnerIdMax = 100;
+
+
+
+export const UpdateAccountsCreditCheckSettingsBody = zod.object({
+  "approveMinScore": zod.number().min(updateAccountsCreditCheckSettingsBodyApproveMinScoreMin).max(updateAccountsCreditCheckSettingsBodyApproveMinScoreMax).optional(),
+  "declineBelowScore": zod.number().min(updateAccountsCreditCheckSettingsBodyDeclineBelowScoreMin).max(updateAccountsCreditCheckSettingsBodyDeclineBelowScoreMax).optional(),
+  "minYearsTradingForApprove": zod.number().min(updateAccountsCreditCheckSettingsBodyMinYearsTradingForApproveMin).max(updateAccountsCreditCheckSettingsBodyMinYearsTradingForApproveMax).optional(),
+  "ccjLookbackMonths": zod.number().min(1).max(updateAccountsCreditCheckSettingsBodyCcjLookbackMonthsMax).optional(),
+  "creditLimitMonthsOfRental": zod.number().min(1).max(updateAccountsCreditCheckSettingsBodyCreditLimitMonthsOfRentalMax).optional(),
+  "recheckAfterDays": zod.number().min(1).max(updateAccountsCreditCheckSettingsBodyRecheckAfterDaysMax).optional(),
+  "referralOwnerId": zod.string().max(updateAccountsCreditCheckSettingsBodyReferralOwnerIdMax).nullish()
+})
+
+export const UpdateAccountsCreditCheckSettingsResponse = zod.object({
+  "approveMinScore": zod.number(),
+  "declineBelowScore": zod.number(),
+  "minYearsTradingForApprove": zod.number(),
+  "ccjLookbackMonths": zod.number(),
+  "creditLimitMonthsOfRental": zod.number(),
+  "recheckAfterDays": zod.number(),
+  "referralOwnerId": zod.string().nullable(),
+  "updatedBy": zod.string().nullable(),
+  "updatedAt": zod.string().nullable()
+})
+
+
+/**
+ * @summary Search HubSpot deals by name
+ */
+export const searchAccountsHubSpotDealsQueryQueryMin = 2;
+export const searchAccountsHubSpotDealsQueryQueryMax = 120;
+
+
+
+export const SearchAccountsHubSpotDealsQueryParams = zod.object({
+  "query": zod.coerce.string().min(searchAccountsHubSpotDealsQueryQueryMin).max(searchAccountsHubSpotDealsQueryQueryMax)
+})
+
+export const SearchAccountsHubSpotDealsResponse = zod.object({
+  "deals": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "companyId": zod.string().nullable(),
+  "companyName": zod.string().nullable()
+}))
+})
+
+
+/**
+ * @summary List active HubSpot owners for credit referrals
+ */
+export const GetAccountsHubSpotOwnersResponse = zod.object({
+  "owners": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "email": zod.string().nullable()
+}))
+})
+
+
+/**
+ * @summary Search Companies House by company name or number
+ */
+export const searchCompaniesHouseBodyQueryMin = 2;
+export const searchCompaniesHouseBodyQueryMax = 120;
+
+
+
+export const SearchCompaniesHouseBody = zod.object({
+  "query": zod.string().min(searchCompaniesHouseBodyQueryMin).max(searchCompaniesHouseBodyQueryMax)
+})
+
+export const SearchCompaniesHouseResponse = zod.object({
+  "matches": zod.array(zod.object({
+  "companyNumber": zod.string(),
+  "companyName": zod.string(),
+  "companyStatus": zod.string().nullable(),
+  "companyType": zod.string().nullable(),
+  "incorporatedOn": zod.string().nullable(),
+  "address": zod.string().nullable()
+}))
+})
+
+
+/**
+ * @summary Get a Companies House company profile and public filings
+ */
+export const getCompaniesHouseCompanyPathCompanyNumberMax = 10;
+
+
+
+export const GetCompaniesHouseCompanyParams = zod.object({
+  "companyNumber": zod.coerce.string().min(1).max(getCompaniesHouseCompanyPathCompanyNumberMax)
+})
+
+export const GetCompaniesHouseCompanyResponse = zod.object({
+  "companyNumber": zod.string(),
+  "companyName": zod.string(),
+  "companyStatus": zod.string().nullable(),
+  "statusDetail": zod.string().nullable(),
+  "companyType": zod.string().nullable(),
+  "incorporatedOn": zod.string().nullable(),
+  "jurisdiction": zod.string().nullable(),
+  "registeredOfficeAddress": zod.array(zod.string()),
+  "sicCodes": zod.array(zod.string()),
+  "accounts": zod.object({
+  "lastMadeUpTo": zod.string().nullable(),
+  "nextDue": zod.string().nullable(),
+  "nextMadeUpTo": zod.string().nullable(),
+  "overdue": zod.boolean(),
+  "accountingReferenceDate": zod.string().nullable()
+}),
+  "confirmationStatement": zod.object({
+  "lastMadeUpTo": zod.string().nullable(),
+  "nextDue": zod.string().nullable(),
+  "overdue": zod.boolean()
+}),
+  "hasCharges": zod.boolean(),
+  "hasInsolvencyHistory": zod.boolean(),
+  "officers": zod.array(zod.object({
+  "name": zod.string(),
+  "role": zod.string(),
+  "appointedOn": zod.string().nullable(),
+  "resignedOn": zod.string().nullable(),
+  "nationality": zod.string().nullable(),
+  "occupation": zod.string().nullable()
+})),
+  "filings": zod.array(zod.object({
+  "category": zod.string(),
+  "date": zod.string(),
+  "description": zod.string(),
+  "type": zod.string().nullable(),
+  "actionDate": zod.string().nullable()
+})),
+  "source": zod.literal("Companies House"),
+  "checkedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Get Direct Debits dashboard summaries
+ */
+export const GetDirectDebitsOverviewResponse = zod.object({
+  "configured": zod.boolean(),
+  "environment": zod.enum(['sandbox', 'live']),
+  "activeMandates": zod.number(),
+  "pendingMandates": zod.number(),
+  "failedPayments": zod.number(),
+  "failedPaymentsAmountPence": zod.number(),
+  "cancelledMandatesLast30Days": zod.number(),
+  "dueNextSevenDaysPence": zod.number(),
+  "openAlerts": zod.number(),
+  "lastImportAt": zod.coerce.date().nullable(),
+  "lastCatchupAt": zod.coerce.date().nullable(),
+  "webhookHealthy": zod.boolean(),
+  "webhookHealthStatus": zod.enum(['healthy', 'warning', 'error']),
+  "lastWebhookReceivedAt": zod.coerce.date().nullable(),
+  "lastCatchupStatus": zod.string(),
+  "alerts": zod.array(zod.object({
+  "id": zod.number(),
+  "eventId": zod.string(),
+  "severity": zod.enum(['red', 'amber', 'green']),
+  "title": zod.string(),
+  "message": zod.string(),
+  "customerId": zod.string().nullable(),
+  "customerName": zod.string().nullable(),
+  "hubspotCompanyId": zod.string().nullable(),
+  "createdAt": zod.coerce.date(),
+  "acknowledgedBy": zod.string().nullable(),
+  "acknowledgedAt": zod.coerce.date().nullable(),
+  "acknowledgementNote": zod.string().nullable()
+})),
+  "mandates": zod.array(zod.object({
+  "id": zod.string(),
+  "customerId": zod.string().nullable(),
+  "customerName": zod.string().nullable(),
+  "email": zod.string().nullable(),
+  "hubspotCompanyId": zod.string().nullable(),
+  "hubspotCompanyName": zod.string().nullable(),
+  "status": zod.string().nullable(),
+  "scheme": zod.string().nullable(),
+  "reference": zod.string().nullable(),
+  "nextPossibleChargeDate": zod.string().nullable(),
+  "subscriptionAmountPence": zod.number().nullable(),
+  "subscriptionCurrency": zod.string().nullable(),
+  "intervalUnit": zod.string().nullable(),
+  "lastPaymentStatus": zod.string().nullable(),
+  "createdAt": zod.coerce.date().nullable()
+})),
+  "failedPaymentsList": zod.array(zod.object({
+  "id": zod.string(),
+  "customerId": zod.string().nullable(),
+  "customerName": zod.string().nullable(),
+  "email": zod.string().nullable(),
+  "mandateId": zod.string().nullable(),
+  "subscriptionId": zod.string().nullable(),
+  "amountPence": zod.number(),
+  "currency": zod.string(),
+  "chargeDate": zod.string().nullable(),
+  "status": zod.string(),
+  "description": zod.string().nullable(),
+  "failureCause": zod.string().nullable(),
+  "failureDescription": zod.string().nullable(),
+  "willAttemptRetry": zod.boolean().nullable(),
+  "retryCount": zod.number(),
+  "laterPaymentSucceeded": zod.boolean(),
+  "updatedAt": zod.coerce.date()
+}))
+})
+
+
+/**
+ * @summary List Direct Debits alerts
+ */
+export const GetDirectDebitsAlertsQueryParams = zod.object({
+  "severity": zod.enum(['red', 'amber', 'green']).optional(),
+  "acknowledged": zod.coerce.boolean().optional()
+})
+
+export const GetDirectDebitsAlertsResponse = zod.object({
+  "alerts": zod.array(zod.object({
+  "id": zod.number(),
+  "eventId": zod.string(),
+  "severity": zod.enum(['red', 'amber', 'green']),
+  "title": zod.string(),
+  "message": zod.string(),
+  "customerId": zod.string().nullable(),
+  "customerName": zod.string().nullable(),
+  "hubspotCompanyId": zod.string().nullable(),
+  "createdAt": zod.coerce.date(),
+  "acknowledgedBy": zod.string().nullable(),
+  "acknowledgedAt": zod.coerce.date().nullable(),
+  "acknowledgementNote": zod.string().nullable()
+}))
+})
+
+
+/**
+ * @summary Acknowledge an alert
+ */
+
+
+
+export const AcknowledgeDirectDebitsAlertParams = zod.object({
+  "alertId": zod.coerce.number().min(1)
+})
+
+export const acknowledgeDirectDebitsAlertBodyNoteMax = 500;
+
+
+
+export const AcknowledgeDirectDebitsAlertBody = zod.object({
+  "note": zod.string().max(acknowledgeDirectDebitsAlertBodyNoteMax).nullish()
+})
+
+export const AcknowledgeDirectDebitsAlertResponse = zod.object({
+  "id": zod.number(),
+  "eventId": zod.string(),
+  "severity": zod.enum(['red', 'amber', 'green']),
+  "title": zod.string(),
+  "message": zod.string(),
+  "customerId": zod.string().nullable(),
+  "customerName": zod.string().nullable(),
+  "hubspotCompanyId": zod.string().nullable(),
+  "createdAt": zod.coerce.date(),
+  "acknowledgedBy": zod.string().nullable(),
+  "acknowledgedAt": zod.coerce.date().nullable(),
+  "acknowledgementNote": zod.string().nullable()
+})
+
+
+/**
+ * @summary List mandates
+ */
+export const getDirectDebitsMandatesQuerySearchMax = 120;
+
+export const getDirectDebitsMandatesQueryStatusMax = 40;
+
+
+
+export const GetDirectDebitsMandatesQueryParams = zod.object({
+  "search": zod.coerce.string().max(getDirectDebitsMandatesQuerySearchMax).optional(),
+  "status": zod.coerce.string().max(getDirectDebitsMandatesQueryStatusMax).optional()
+})
+
+export const GetDirectDebitsMandatesResponse = zod.object({
+  "mandates": zod.array(zod.object({
+  "id": zod.string(),
+  "customerId": zod.string().nullable(),
+  "customerName": zod.string().nullable(),
+  "email": zod.string().nullable(),
+  "hubspotCompanyId": zod.string().nullable(),
+  "hubspotCompanyName": zod.string().nullable(),
+  "status": zod.string().nullable(),
+  "scheme": zod.string().nullable(),
+  "reference": zod.string().nullable(),
+  "nextPossibleChargeDate": zod.string().nullable(),
+  "subscriptionAmountPence": zod.number().nullable(),
+  "subscriptionCurrency": zod.string().nullable(),
+  "intervalUnit": zod.string().nullable(),
+  "lastPaymentStatus": zod.string().nullable(),
+  "createdAt": zod.coerce.date().nullable()
+}))
+})
+
+
+/**
+ * @summary List GoCardless customers and CRM matches
+ */
+export const getDirectDebitsCustomersQuerySearchMax = 120;
+
+
+
+export const GetDirectDebitsCustomersQueryParams = zod.object({
+  "search": zod.coerce.string().max(getDirectDebitsCustomersQuerySearchMax).optional()
+})
+
+export const GetDirectDebitsCustomersResponse = zod.object({
+  "customers": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "email": zod.string().nullable(),
+  "hubspotCompanyId": zod.string().nullable(),
+  "hubspotCompanyName": zod.string().nullable(),
+  "matchMethod": zod.enum(['none', 'email', 'exact_name', 'manual'])
+}))
+})
+
+
+/**
+ * @summary Set or clear a customer's HubSpot company match
+ */
+export const updateDirectDebitsCustomerCompanyPathCustomerIdMax = 120;
+
+
+
+export const UpdateDirectDebitsCustomerCompanyParams = zod.object({
+  "customerId": zod.coerce.string().min(1).max(updateDirectDebitsCustomerCompanyPathCustomerIdMax)
+})
+
+export const updateDirectDebitsCustomerCompanyBodyCompanyIdMax = 120;
+
+
+
+export const UpdateDirectDebitsCustomerCompanyBody = zod.object({
+  "companyId": zod.string().max(updateDirectDebitsCustomerCompanyBodyCompanyIdMax).nullable()
+})
+
+export const UpdateDirectDebitsCustomerCompanyResponse = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "email": zod.string().nullable(),
+  "hubspotCompanyId": zod.string().nullable(),
+  "hubspotCompanyName": zod.string().nullable(),
+  "matchMethod": zod.enum(['none', 'email', 'exact_name', 'manual'])
+})
+
+
+/**
+ * @summary Search HubSpot companies for a manual match
+ */
+export const searchDirectDebitsHubspotCompaniesQueryQueryMin = 2;
+export const searchDirectDebitsHubspotCompaniesQueryQueryMax = 120;
+
+
+
+export const SearchDirectDebitsHubspotCompaniesQueryParams = zod.object({
+  "query": zod.coerce.string().min(searchDirectDebitsHubspotCompaniesQueryQueryMin).max(searchDirectDebitsHubspotCompaniesQueryQueryMax)
+})
+
+export const SearchDirectDebitsHubspotCompaniesResponse = zod.object({
+  "companies": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "domain": zod.string().nullable()
+}))
+})
+
+
+/**
+ * @summary List payment records
+ */
+export const getDirectDebitsPaymentsQueryStatusMax = 40;
+
+export const getDirectDebitsPaymentsQuerySearchMax = 120;
+
+
+
+export const GetDirectDebitsPaymentsQueryParams = zod.object({
+  "status": zod.coerce.string().max(getDirectDebitsPaymentsQueryStatusMax).optional(),
+  "search": zod.coerce.string().max(getDirectDebitsPaymentsQuerySearchMax).optional()
+})
+
+export const GetDirectDebitsPaymentsResponse = zod.object({
+  "payments": zod.array(zod.object({
+  "id": zod.string(),
+  "customerId": zod.string().nullable(),
+  "customerName": zod.string().nullable(),
+  "email": zod.string().nullable(),
+  "mandateId": zod.string().nullable(),
+  "subscriptionId": zod.string().nullable(),
+  "amountPence": zod.number(),
+  "currency": zod.string(),
+  "chargeDate": zod.string().nullable(),
+  "status": zod.string(),
+  "description": zod.string().nullable(),
+  "failureCause": zod.string().nullable(),
+  "failureDescription": zod.string().nullable(),
+  "willAttemptRetry": zod.boolean().nullable(),
+  "retryCount": zod.number(),
+  "laterPaymentSucceeded": zod.boolean(),
+  "updatedAt": zod.coerce.date()
+}))
+})
+
+
+/**
+ * @summary Get a customer's Direct Debits timeline
+ */
+export const getDirectDebitsTimelineQueryCustomerIdMax = 120;
+
+
+
+export const GetDirectDebitsTimelineQueryParams = zod.object({
+  "customerId": zod.coerce.string().min(1).max(getDirectDebitsTimelineQueryCustomerIdMax)
+})
+
+export const GetDirectDebitsTimelineResponse = zod.object({
+  "events": zod.array(zod.object({
+  "id": zod.string(),
+  "resourceType": zod.string().nullable(),
+  "action": zod.string().nullable(),
+  "detailsCause": zod.string().nullable(),
+  "detailsDescription": zod.string().nullable(),
+  "createdAt": zod.coerce.date().nullable(),
+  "receivedAt": zod.coerce.date(),
+  "originMismatch": zod.boolean()
+}))
+})
+
+
+/**
+ * @summary Get Direct Debits integration settings
+ */
+export const GetDirectDebitsSettingsResponse = zod.object({
+  "configured": zod.boolean(),
+  "environment": zod.enum(['sandbox', 'live']),
+  "webhookSecretConfigured": zod.boolean(),
+  "webhookUrl": zod.string().nullable(),
+  "createHubspotTasks": zod.boolean(),
+  "alertOwnerId": zod.string().nullable(),
+  "lastImportStartedAt": zod.coerce.date().nullable(),
+  "lastImportFinishedAt": zod.coerce.date().nullable(),
+  "lastImportStatus": zod.string(),
+  "lastImportError": zod.string().nullable(),
+  "lastCatchupStartedAt": zod.coerce.date().nullable(),
+  "lastCatchupFinishedAt": zod.coerce.date().nullable(),
+  "lastCatchupStatus": zod.string(),
+  "lastCatchupError": zod.string().nullable(),
+  "lastWebhookReceivedAt": zod.coerce.date().nullable()
+})
+
+
+/**
+ * @summary Update optional HubSpot alert task settings
+ */
+export const updateDirectDebitsSettingsBodyAlertOwnerIdMax = 120;
+
+
+
+export const UpdateDirectDebitsSettingsBody = zod.object({
+  "createHubspotTasks": zod.boolean().optional(),
+  "alertOwnerId": zod.string().max(updateDirectDebitsSettingsBodyAlertOwnerIdMax).nullish()
+})
+
+export const UpdateDirectDebitsSettingsResponse = zod.object({
+  "configured": zod.boolean(),
+  "environment": zod.enum(['sandbox', 'live']),
+  "webhookSecretConfigured": zod.boolean(),
+  "webhookUrl": zod.string().nullable(),
+  "createHubspotTasks": zod.boolean(),
+  "alertOwnerId": zod.string().nullable(),
+  "lastImportStartedAt": zod.coerce.date().nullable(),
+  "lastImportFinishedAt": zod.coerce.date().nullable(),
+  "lastImportStatus": zod.string(),
+  "lastImportError": zod.string().nullable(),
+  "lastCatchupStartedAt": zod.coerce.date().nullable(),
+  "lastCatchupFinishedAt": zod.coerce.date().nullable(),
+  "lastCatchupStatus": zod.string(),
+  "lastCatchupError": zod.string().nullable(),
+  "lastWebhookReceivedAt": zod.coerce.date().nullable()
+})
+
+
+/**
+ * @summary List HubSpot owners for alert tasks
+ */
+export const GetDirectDebitsOwnersResponse = zod.object({
+  "owners": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "email": zod.string().nullable()
+}))
 })
 
 

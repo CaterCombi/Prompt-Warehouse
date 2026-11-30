@@ -9,4 +9,5 @@
 export interface ServiceDeskUploadResult {
   filename: string;
   rowsImported: number;
+  kind?: string;
 }

@@ -28,16 +28,16 @@ export interface TrendPoint {
   date: string;
   organicSessions: number;
   paidSessions: number;
-  qualifiedLeads: number;
-  spend: number;
+  newContacts?: number;
+  spend?: number;
 }
 
 export interface ChannelMix {
   channel: string;
   sessions: number;
-  leads: number;
-  conversionRate: number;
-  costPerLead: number;
+  leads?: number;
+  conversionRate?: number;
+  costPerLead?: number;
   color: string;
 }
 
@@ -309,6 +309,8 @@ export interface SourceStatus {
   label: string;
   status: SourceStatusStatus;
   lastSynced: string;
+  /** Latest date included in the source's reporting window, when known. */
+  dataThrough?: string;
 }
 
 export type MarketingRecommendationCategory = typeof MarketingRecommendationCategory[keyof typeof MarketingRecommendationCategory];
@@ -406,6 +408,82 @@ export interface ServiceDeskLegacyImportResult {
   counts: ServiceDeskLegacyImportResultCounts;
 }
 
+export type ServiceDeskSummaryLastScheduleImportStatus = typeof ServiceDeskSummaryLastScheduleImportStatus[keyof typeof ServiceDeskSummaryLastScheduleImportStatus];
+
+
+export const ServiceDeskSummaryLastScheduleImportStatus = {
+  never: 'never',
+  healthy: 'healthy',
+  small: 'small',
+  empty: 'empty',
+  error: 'error',
+} as const;
+
+/**
+ * Freshness of the most recent successful schedule snapshot, based on a 24-hour window.
+ */
+export type ServiceDeskSummaryLastScheduleImportFreshness = typeof ServiceDeskSummaryLastScheduleImportFreshness[keyof typeof ServiceDeskSummaryLastScheduleImportFreshness];
+
+
+export const ServiceDeskSummaryLastScheduleImportFreshness = {
+  never: 'never',
+  fresh: 'fresh',
+  stale: 'stale',
+} as const;
+
+export type ServiceDeskSummaryLastSchedulePollStatus = typeof ServiceDeskSummaryLastSchedulePollStatus[keyof typeof ServiceDeskSummaryLastSchedulePollStatus];
+
+
+export const ServiceDeskSummaryLastSchedulePollStatus = {
+  never: 'never',
+  ok: 'ok',
+  error: 'error',
+} as const;
+
+/**
+ * Freshness of the latest observed monthly Joblogic All Jobs export.
+ */
+export type ServiceDeskSummaryMonthlyAllJobsReportStatus = typeof ServiceDeskSummaryMonthlyAllJobsReportStatus[keyof typeof ServiceDeskSummaryMonthlyAllJobsReportStatus];
+
+
+export const ServiceDeskSummaryMonthlyAllJobsReportStatus = {
+  never: 'never',
+  missing: 'missing',
+  fresh: 'fresh',
+  stale: 'stale',
+} as const;
+
+/**
+ * Outcome of the latest scheduled monthly Joblogic All Jobs source check.
+ */
+export type ServiceDeskSummaryMonthlyAllJobsReportCheckStatus = typeof ServiceDeskSummaryMonthlyAllJobsReportCheckStatus[keyof typeof ServiceDeskSummaryMonthlyAllJobsReportCheckStatus];
+
+
+export const ServiceDeskSummaryMonthlyAllJobsReportCheckStatus = {
+  never: 'never',
+  success: 'success',
+  failed: 'failed',
+} as const;
+
+export type MonthlyAllJobsReportHistoryEntryStatus = typeof MonthlyAllJobsReportHistoryEntryStatus[keyof typeof MonthlyAllJobsReportHistoryEntryStatus];
+
+
+export const MonthlyAllJobsReportHistoryEntryStatus = {
+  missing: 'missing',
+  fresh: 'fresh',
+  stale: 'stale',
+} as const;
+
+export interface MonthlyAllJobsReportHistoryEntry {
+  /** @nullable */
+  filename: string | null;
+  /** @nullable */
+  modifiedAt: string | null;
+  /** @nullable */
+  ageDays: number | null;
+  status: MonthlyAllJobsReportHistoryEntryStatus;
+}
+
 export interface ServiceDeskSummary {
   openTicketsNow: number;
   ticketsThisMonth: number;
@@ -418,6 +496,39 @@ export interface ServiceDeskSummary {
   lastSyncError: string | null;
   /** @nullable */
   outstandingJobsLastUpdatedAt: string | null;
+  /** @nullable */
+  lastScheduleImportAt: string | null;
+  /** @nullable */
+  lastScheduleImportRows: number | null;
+  lastScheduleImportStatus: ServiceDeskSummaryLastScheduleImportStatus;
+  /** @nullable */
+  lastScheduleImportError: string | null;
+  /** Freshness of the most recent successful schedule snapshot, based on a 24-hour window. */
+  lastScheduleImportFreshness: ServiceDeskSummaryLastScheduleImportFreshness;
+  lastScheduleImportFreshnessWindowHours: number;
+  /** @nullable */
+  lastSchedulePollAt: string | null;
+  lastSchedulePollStatus: ServiceDeskSummaryLastSchedulePollStatus;
+  consecutiveSchedulePollFailures: number;
+  /** @nullable */
+  lastSchedulePollFailureAt: string | null;
+  /** Freshness of the latest observed monthly Joblogic All Jobs export. */
+  monthlyAllJobsReportStatus: ServiceDeskSummaryMonthlyAllJobsReportStatus;
+  /** @nullable */
+  monthlyAllJobsReportFilename: string | null;
+  /** @nullable */
+  monthlyAllJobsReportModifiedAt: string | null;
+  /** @nullable */
+  monthlyAllJobsReportAgeDays: number | null;
+  /** @nullable */
+  monthlyAllJobsReportMaxAgeDays: number | null;
+  /** @nullable */
+  monthlyAllJobsReportObservedAt: string | null;
+  /** Outcome of the latest scheduled monthly Joblogic All Jobs source check. */
+  monthlyAllJobsReportCheckStatus: ServiceDeskSummaryMonthlyAllJobsReportCheckStatus;
+  /** @nullable */
+  monthlyAllJobsReportCheckAt: string | null;
+  monthlyAllJobsReportHistory: MonthlyAllJobsReportHistoryEntry[];
   [key: string]: unknown;
  }
 
@@ -508,9 +619,179 @@ export interface ServiceDeskAssetHistory {
   completionDate: string;
 }
 
+export interface EngineerReportAssetDetails {
+  /** @nullable */
+  manufacturer: string | null;
+  /** @nullable */
+  model: string | null;
+  /** @nullable */
+  powerSource: string | null;
+  /** @nullable */
+  size: string | null;
+}
+
+export interface EngineerReportPart {
+  description: string;
+  /** @nullable */
+  partNumber: string | null;
+  quantity: number;
+  matchedChecks: number[];
+  matched: boolean;
+}
+
+export interface EngineerReportChecklistCheck {
+  number: number;
+  category: string;
+  label: string;
+  pass: boolean;
+  fail: boolean;
+  notApplicable: boolean;
+  notes: string;
+}
+
+export interface EngineerReportServiceRecord {
+  recordId: string;
+  /** @nullable */
+  serviceDate: string | null;
+  /** @nullable */
+  engineer: string | null;
+  /** @nullable */
+  serialNumber: string | null;
+  /** @nullable */
+  operatingHours: string | null;
+  /** @nullable */
+  make: string | null;
+  /** @nullable */
+  model: string | null;
+  /** @nullable */
+  fuelType: string | null;
+  assetDetails: EngineerReportAssetDetails;
+  parts: EngineerReportPart[];
+  checks: EngineerReportChecklistCheck[];
+  warnings: string[];
+}
+
+export interface EngineerReportAssetSearchResult {
+  assetNumber: string;
+  records: EngineerReportServiceRecord[];
+}
+
+export interface EngineerReportGenerateRequest {
+  assetNumber: string;
+  recordId: string;
+}
+
+export interface EngineerReportGenerateResult {
+  reportNumber: string;
+  fileName: string;
+  generatedAt: string;
+  generatedBy: string;
+  warnings: string[];
+  pdfBase64: string;
+}
+
 export interface ServiceDeskUploadResult {
   filename: string;
   rowsImported: number;
+  kind?: string;
+}
+
+export interface ServiceDeskCostComponents { [key: string]: unknown }
+
+export interface ServiceDeskCostEstimate {
+  jobRef: string;
+  /** @nullable */
+  site: string | null;
+  /** @nullable */
+  postcode: string | null;
+  /** @nullable */
+  jobStatus: string | null;
+  /** @nullable */
+  completedAt: string | null;
+  /** @nullable */
+  reportedTotalCost: number | null;
+  reportedComponents: ServiceDeskCostComponents;
+  manualComponents: ServiceDeskCostComponents;
+  /** @nullable */
+  manualNote: string | null;
+  /** @nullable */
+  importedAt: string | null;
+  updatedAt: string;
+}
+
+export type ServiceDeskCostImportResultKind = typeof ServiceDeskCostImportResultKind[keyof typeof ServiceDeskCostImportResultKind];
+
+
+export const ServiceDeskCostImportResultKind = {
+  all_in_job: 'all_in_job',
+  engineer_cost: 'engineer_cost',
+} as const;
+
+export interface ServiceDeskCostImportResult {
+  filename: string;
+  kind: ServiceDeskCostImportResultKind;
+  rowsImported: number;
+  jobsMatched: number;
+}
+
+export interface ServiceDeskManualCostsInput {
+  components: ServiceDeskCostComponents;
+  /**
+     * @maxLength 500
+     * @nullable
+     */
+  note: string | null;
+}
+
+export interface ServiceDeskScheduleVisit {
+  externalId: string;
+  /** @nullable */
+  jobRef: string | null;
+  /** @nullable */
+  jobType: string | null;
+  /** @nullable */
+  assetRef: string | null;
+  /** @nullable */
+  site: string | null;
+  /** @nullable */
+  engineer: string | null;
+  /** @nullable */
+  status: string | null;
+  scheduledAt: string;
+}
+
+export interface ServiceDeskScheduleVisitUpdate {
+  before: ServiceDeskScheduleVisit;
+  after: ServiceDeskScheduleVisit;
+}
+
+export type ServiceDeskScheduleInvalidRowIssuesItem = typeof ServiceDeskScheduleInvalidRowIssuesItem[keyof typeof ServiceDeskScheduleInvalidRowIssuesItem];
+
+
+export const ServiceDeskScheduleInvalidRowIssuesItem = {
+  missing_job_id: 'missing_job_id',
+  invalid_schedule_date: 'invalid_schedule_date',
+} as const;
+
+export interface ServiceDeskScheduleInvalidRow {
+  csvRowNumber: number;
+  /** @nullable */
+  jobRef: string | null;
+  /** @nullable */
+  scheduledValue: string | null;
+  issues: ServiceDeskScheduleInvalidRowIssuesItem[];
+}
+
+export interface ServiceDeskSchedulePreview {
+  filename: string;
+  additions: ServiceDeskScheduleVisit[];
+  updates: ServiceDeskScheduleVisitUpdate[];
+  removals: ServiceDeskScheduleVisit[];
+  unchangedCount: number;
+  invalidRows: ServiceDeskScheduleInvalidRow[];
+  currentFingerprint: string;
+  incomingFingerprint: string;
+  canConfirm: boolean;
 }
 
 export interface ServiceDeskSourceResult {
@@ -540,6 +821,8 @@ export interface User {
   id: string;
   username: string;
   displayName: string;
+  isAdmin: boolean;
+  accountsAccess: boolean;
 }
 
 export interface LoginResponse {
@@ -590,7 +873,9 @@ export interface AssetStats {
 
 export interface SyncSummary {
   amtTotal: number;
+  /** Count of Available assets plus Reserved Rational combi ovens and AMT-listed vent models treated as available for Shopify publishing. */
   amtAvailable: number;
+  /** Count of assets whose AMT status is Booked; Booked remains unavailable like Sold. */
   amtBooked: number;
   shopifyProducts: number;
   matched: number;
@@ -631,8 +916,26 @@ export interface SyncRow {
   shopifyProductStatus: string | null;
   /** @nullable */
   shopifyPublished: boolean | null;
+  /** @nullable */
+  shopifyWebsiteVisible: boolean | null;
+  /** @nullable */
+  amtSalePrice: number | null;
+  /** @nullable */
+  shopifyPrice: number | null;
+  /** @nullable */
+  priceMismatch: boolean | null;
   action: SyncRowAction;
   reason: string;
+}
+
+export interface RefurbishmentWebsiteGap {
+  key: string;
+  manufacturer: string;
+  model: string;
+  size: string;
+  fuel: string;
+  missingAssetNumbers: string[];
+  hiddenAssetNumbers: string[];
 }
 
 export interface SyncOverview {
@@ -640,25 +943,36 @@ export interface SyncOverview {
   shopName: string;
   shopDomain: string;
   publicationName: string;
+  currencyCode: string;
   summary: SyncSummary;
   rows: SyncRow[];
+  /** Model variants with Refurbishment assets and no visible Shopify listing for the manufacturer, model, size, and fuel combination. */
+  refurbishmentWebsiteGaps: RefurbishmentWebsiteGap[];
 }
 
-export interface LowStockRecommendation {
-  assetNumber: string;
-  status: string;
-}
+/**
+ * Dashboard area for the combination; vent products appear in a separate horizontal section below all size columns.
+ */
+export type LowStockProductDisplaySection = typeof LowStockProductDisplaySection[keyof typeof LowStockProductDisplaySection];
+
+
+export const LowStockProductDisplaySection = {
+  size: 'size',
+  vents: 'vents',
+} as const;
 
 export interface LowStockProduct {
   key: string;
   brand: string;
   model: string;
   shopifySize: string;
+  /** Dashboard area for the combination; vent products appear in a separate horizontal section below all size columns. */
+  displaySection: LowStockProductDisplaySection;
   amtSize: string;
   fuel: string;
-  availableCount: number;
+  /** Count of matching AMT assets with status Available, Priority, Cleaning, On the Bay, Refurbishment, or Reserved; measures in-building stock, not Shopify availability. */
+  physicalStockCount: number;
   assetNumbers: string[];
-  recommendations: LowStockRecommendation[];
 }
 
 export type SyncActionResultAction = typeof SyncActionResultAction[keyof typeof SyncActionResultAction];
@@ -681,6 +995,672 @@ export interface SyncRunResult {
   checkedAt: string;
   summary: SyncSummary;
   actions: SyncActionResult[];
+}
+
+export interface CompanySearchInput {
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  query: string;
+}
+
+export interface CompanySearchMatch {
+  connectId: string;
+  /** @nullable */
+  companyNumber: string | null;
+  name: string;
+  /** @nullable */
+  status: string | null;
+  /** @nullable */
+  address: string | null;
+}
+
+export type CompanySearchResultSearchType = typeof CompanySearchResultSearchType[keyof typeof CompanySearchResultSearchType];
+
+
+export const CompanySearchResultSearchType = {
+  name: 'name',
+  number: 'number',
+} as const;
+
+export type CompanySearchResultEnvironment = typeof CompanySearchResultEnvironment[keyof typeof CompanySearchResultEnvironment];
+
+
+export const CompanySearchResultEnvironment = {
+  sandbox: 'sandbox',
+  production: 'production',
+} as const;
+
+export interface CompanySearchResult {
+  searchType: CompanySearchResultSearchType;
+  normalizedQuery: string;
+  environment: CompanySearchResultEnvironment;
+  matches: CompanySearchMatch[];
+}
+
+export interface CompanyReportInput {
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  connectId: string;
+}
+
+export interface CompanyReportDirector {
+  name: string;
+  /** @nullable */
+  role: string | null;
+  /** @nullable */
+  appointedOn: string | null;
+  /** @nullable */
+  resignedOn: string | null;
+}
+
+export type CompanyReportSummaryEnvironment = typeof CompanyReportSummaryEnvironment[keyof typeof CompanyReportSummaryEnvironment];
+
+
+export const CompanyReportSummaryEnvironment = {
+  sandbox: 'sandbox',
+  production: 'production',
+} as const;
+
+export interface CompanyReportSummary {
+  connectId: string;
+  /** @nullable */
+  companyName: string | null;
+  /** @nullable */
+  companyNumber: string | null;
+  /** @nullable */
+  companyStatus: string | null;
+  /** @nullable */
+  creditScore: number | null;
+  /** @nullable */
+  ratingBand: string | null;
+  /** @nullable */
+  ratingDescription: string | null;
+  /** @nullable */
+  creditLimit: number | null;
+  /** @nullable */
+  incorporationDate: string | null;
+  /** @nullable */
+  yearsTrading: number | null;
+  /** @nullable */
+  latestAccountsDate: string | null;
+  /** @nullable */
+  ccjCount12m: number | null;
+  /** @nullable */
+  ccjValue12m: number | null;
+  directors: CompanyReportDirector[];
+  environment: CompanyReportSummaryEnvironment;
+  checkedAt: string;
+}
+
+export type CreditCheckDecision = typeof CreditCheckDecision[keyof typeof CreditCheckDecision];
+
+
+export const CreditCheckDecision = {
+  APPROVE: 'APPROVE',
+  REFER: 'REFER',
+  DECLINE: 'DECLINE',
+} as const;
+
+export type CreditCheckOverrideDecision = typeof CreditCheckOverrideDecision[keyof typeof CreditCheckOverrideDecision];
+
+
+export const CreditCheckOverrideDecision = {
+  APPROVE: 'APPROVE',
+  DECLINE: 'DECLINE',
+} as const;
+
+export interface CreditCheckRunInput {
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  query: string;
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  connectId?: string;
+  /** @minimum 0 */
+  monthlyRental?: number;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  hubSpotDealId?: string;
+  unresolvedMatch?: boolean;
+}
+
+export type CreditCheckRecordHubspotSyncStatus = typeof CreditCheckRecordHubspotSyncStatus[keyof typeof CreditCheckRecordHubspotSyncStatus];
+
+
+export const CreditCheckRecordHubspotSyncStatus = {
+  not_requested: 'not_requested',
+  succeeded: 'succeeded',
+  failed: 'failed',
+} as const;
+
+export type CreditCheckRecordEnvironment = typeof CreditCheckRecordEnvironment[keyof typeof CreditCheckRecordEnvironment];
+
+
+export const CreditCheckRecordEnvironment = {
+  sandbox: 'sandbox',
+  production: 'production',
+} as const;
+
+export interface CreditCheckRecord {
+  id: number;
+  createdAt: string;
+  checkedBy: string;
+  searchQuery: string;
+  /** @nullable */
+  companyNumber: string | null;
+  /** @nullable */
+  connectId: string | null;
+  /** @nullable */
+  companyName: string | null;
+  /** @nullable */
+  companyStatus: string | null;
+  /** @nullable */
+  creditScore: number | null;
+  /** @nullable */
+  ratingBand: string | null;
+  /** @nullable */
+  creditLimit: number | null;
+  /** @nullable */
+  yearsTrading: number | null;
+  /** @nullable */
+  ccjCount12m: number | null;
+  /** @nullable */
+  ccjValue12m: number | null;
+  /** @nullable */
+  monthlyRental: number | null;
+  decision: CreditCheckDecision;
+  effectiveDecision: CreditCheckDecision;
+  reasons: string[];
+  overrideDecision: CreditCheckOverrideDecision | null;
+  /** @nullable */
+  overrideBy: string | null;
+  /** @nullable */
+  overrideNote: string | null;
+  /** @nullable */
+  hubspotCompanyId: string | null;
+  /** @nullable */
+  hubspotDealId: string | null;
+  hubspotSyncStatus: CreditCheckRecordHubspotSyncStatus;
+  /** @nullable */
+  hubspotSyncError: string | null;
+  environment: CreditCheckRecordEnvironment;
+  isStale: boolean;
+}
+
+export interface CreditCheckRunResponse {
+  matches: CompanySearchMatch[];
+  selectionRequired: boolean;
+  check: CreditCheckRecord | null;
+  /** @nullable */
+  hubspotWarning: string | null;
+}
+
+export interface CreditCheckListResponse {
+  checks: CreditCheckRecord[];
+}
+
+export interface CreditCheckSettings {
+  approveMinScore: number;
+  declineBelowScore: number;
+  minYearsTradingForApprove: number;
+  ccjLookbackMonths: number;
+  creditLimitMonthsOfRental: number;
+  recheckAfterDays: number;
+  /** @nullable */
+  referralOwnerId: string | null;
+  /** @nullable */
+  updatedBy: string | null;
+  /** @nullable */
+  updatedAt: string | null;
+}
+
+export interface CreditCheckSettingsUpdate {
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  approveMinScore?: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  declineBelowScore?: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  minYearsTradingForApprove?: number;
+  /**
+     * @minimum 1
+     * @maximum 120
+     */
+  ccjLookbackMonths?: number;
+  /**
+     * @minimum 1
+     * @maximum 60
+     */
+  creditLimitMonthsOfRental?: number;
+  /**
+     * @minimum 1
+     * @maximum 3650
+     */
+  recheckAfterDays?: number;
+  /**
+     * @maxLength 100
+     * @nullable
+     */
+  referralOwnerId?: string | null;
+}
+
+export interface CreditCheckOverrideInput {
+  decision: CreditCheckOverrideDecision;
+  /**
+     * @minLength 1
+     * @maxLength 1000
+     */
+  note: string;
+}
+
+export interface HubSpotDealMatch {
+  id: string;
+  name: string;
+  /** @nullable */
+  companyId: string | null;
+  /** @nullable */
+  companyName: string | null;
+}
+
+export interface HubSpotDealsResponse {
+  deals: HubSpotDealMatch[];
+}
+
+export interface HubSpotOwner {
+  id: string;
+  name: string;
+  /** @nullable */
+  email: string | null;
+}
+
+export interface HubSpotOwnersResponse {
+  owners: HubSpotOwner[];
+}
+
+export interface CompaniesHouseSearchInput {
+  /**
+     * @minLength 2
+     * @maxLength 120
+     */
+  query: string;
+}
+
+export interface CompaniesHouseSearchMatch {
+  companyNumber: string;
+  companyName: string;
+  /** @nullable */
+  companyStatus: string | null;
+  /** @nullable */
+  companyType: string | null;
+  /** @nullable */
+  incorporatedOn: string | null;
+  /** @nullable */
+  address: string | null;
+}
+
+export interface CompaniesHouseSearchResponse {
+  matches: CompaniesHouseSearchMatch[];
+}
+
+export interface CompaniesHouseFiling {
+  category: string;
+  date: string;
+  description: string;
+  /** @nullable */
+  type: string | null;
+  /** @nullable */
+  actionDate: string | null;
+}
+
+export interface CompaniesHouseOfficer {
+  name: string;
+  role: string;
+  /** @nullable */
+  appointedOn: string | null;
+  /** @nullable */
+  resignedOn: string | null;
+  /** @nullable */
+  nationality: string | null;
+  /** @nullable */
+  occupation: string | null;
+}
+
+export type CompaniesHouseCompanyAccounts = {
+  /** @nullable */
+  lastMadeUpTo: string | null;
+  /** @nullable */
+  nextDue: string | null;
+  /** @nullable */
+  nextMadeUpTo: string | null;
+  overdue: boolean;
+  /** @nullable */
+  accountingReferenceDate: string | null;
+};
+
+export type CompaniesHouseCompanyConfirmationStatement = {
+  /** @nullable */
+  lastMadeUpTo: string | null;
+  /** @nullable */
+  nextDue: string | null;
+  overdue: boolean;
+};
+
+export interface CompaniesHouseCompany {
+  companyNumber: string;
+  companyName: string;
+  /** @nullable */
+  companyStatus: string | null;
+  /** @nullable */
+  statusDetail: string | null;
+  /** @nullable */
+  companyType: string | null;
+  /** @nullable */
+  incorporatedOn: string | null;
+  /** @nullable */
+  jurisdiction: string | null;
+  registeredOfficeAddress: string[];
+  sicCodes: string[];
+  accounts: CompaniesHouseCompanyAccounts;
+  confirmationStatement: CompaniesHouseCompanyConfirmationStatement;
+  hasCharges: boolean;
+  hasInsolvencyHistory: boolean;
+  officers: CompaniesHouseOfficer[];
+  filings: CompaniesHouseFiling[];
+  source: 'Companies House';
+  checkedAt: string;
+}
+
+export type DirectDebitsAlertSeverity = typeof DirectDebitsAlertSeverity[keyof typeof DirectDebitsAlertSeverity];
+
+
+export const DirectDebitsAlertSeverity = {
+  red: 'red',
+  amber: 'amber',
+  green: 'green',
+} as const;
+
+export interface DirectDebitsAlert {
+  id: number;
+  eventId: string;
+  severity: DirectDebitsAlertSeverity;
+  title: string;
+  message: string;
+  /** @nullable */
+  customerId: string | null;
+  /** @nullable */
+  customerName: string | null;
+  /** @nullable */
+  hubspotCompanyId: string | null;
+  createdAt: string;
+  /** @nullable */
+  acknowledgedBy: string | null;
+  /** @nullable */
+  acknowledgedAt: string | null;
+  /** @nullable */
+  acknowledgementNote: string | null;
+}
+
+export interface DirectDebitsAcknowledgeInput {
+  /**
+     * @maxLength 500
+     * @nullable
+     */
+  note?: string | null;
+}
+
+export interface DirectDebitsMandate {
+  id: string;
+  /** @nullable */
+  customerId: string | null;
+  /** @nullable */
+  customerName: string | null;
+  /** @nullable */
+  email: string | null;
+  /** @nullable */
+  hubspotCompanyId: string | null;
+  /** @nullable */
+  hubspotCompanyName: string | null;
+  /** @nullable */
+  status: string | null;
+  /** @nullable */
+  scheme: string | null;
+  /** @nullable */
+  reference: string | null;
+  /** @nullable */
+  nextPossibleChargeDate: string | null;
+  /** @nullable */
+  subscriptionAmountPence: number | null;
+  /** @nullable */
+  subscriptionCurrency: string | null;
+  /** @nullable */
+  intervalUnit: string | null;
+  /** @nullable */
+  lastPaymentStatus: string | null;
+  /** @nullable */
+  createdAt: string | null;
+}
+
+export type DirectDebitsCustomerMatchMethod = typeof DirectDebitsCustomerMatchMethod[keyof typeof DirectDebitsCustomerMatchMethod];
+
+
+export const DirectDebitsCustomerMatchMethod = {
+  none: 'none',
+  email: 'email',
+  exact_name: 'exact_name',
+  manual: 'manual',
+} as const;
+
+export interface DirectDebitsCustomer {
+  id: string;
+  name: string;
+  /** @nullable */
+  email: string | null;
+  /** @nullable */
+  hubspotCompanyId: string | null;
+  /** @nullable */
+  hubspotCompanyName: string | null;
+  matchMethod: DirectDebitsCustomerMatchMethod;
+}
+
+export interface DirectDebitsCustomerCompanyInput {
+  /**
+     * @maxLength 120
+     * @nullable
+     */
+  companyId: string | null;
+}
+
+export interface DirectDebitsHubspotCompany {
+  id: string;
+  name: string;
+  /** @nullable */
+  domain: string | null;
+}
+
+export interface DirectDebitsPayment {
+  id: string;
+  /** @nullable */
+  customerId: string | null;
+  /** @nullable */
+  customerName: string | null;
+  /** @nullable */
+  email: string | null;
+  /** @nullable */
+  mandateId: string | null;
+  /** @nullable */
+  subscriptionId: string | null;
+  amountPence: number;
+  currency: string;
+  /** @nullable */
+  chargeDate: string | null;
+  status: string;
+  /** @nullable */
+  description: string | null;
+  /** @nullable */
+  failureCause: string | null;
+  /** @nullable */
+  failureDescription: string | null;
+  /** @nullable */
+  willAttemptRetry: boolean | null;
+  retryCount: number;
+  laterPaymentSucceeded: boolean;
+  updatedAt: string;
+}
+
+export interface DirectDebitsEvent {
+  id: string;
+  /** @nullable */
+  resourceType: string | null;
+  /** @nullable */
+  action: string | null;
+  /** @nullable */
+  detailsCause: string | null;
+  /** @nullable */
+  detailsDescription: string | null;
+  /** @nullable */
+  createdAt: string | null;
+  receivedAt: string;
+  originMismatch: boolean;
+}
+
+export type DirectDebitsOverviewEnvironment = typeof DirectDebitsOverviewEnvironment[keyof typeof DirectDebitsOverviewEnvironment];
+
+
+export const DirectDebitsOverviewEnvironment = {
+  sandbox: 'sandbox',
+  live: 'live',
+} as const;
+
+export type DirectDebitsOverviewWebhookHealthStatus = typeof DirectDebitsOverviewWebhookHealthStatus[keyof typeof DirectDebitsOverviewWebhookHealthStatus];
+
+
+export const DirectDebitsOverviewWebhookHealthStatus = {
+  healthy: 'healthy',
+  warning: 'warning',
+  error: 'error',
+} as const;
+
+export interface DirectDebitsOverview {
+  configured: boolean;
+  environment: DirectDebitsOverviewEnvironment;
+  activeMandates: number;
+  pendingMandates: number;
+  failedPayments: number;
+  failedPaymentsAmountPence: number;
+  cancelledMandatesLast30Days: number;
+  dueNextSevenDaysPence: number;
+  openAlerts: number;
+  /** @nullable */
+  lastImportAt: string | null;
+  /** @nullable */
+  lastCatchupAt: string | null;
+  webhookHealthy: boolean;
+  webhookHealthStatus: DirectDebitsOverviewWebhookHealthStatus;
+  /** @nullable */
+  lastWebhookReceivedAt: string | null;
+  lastCatchupStatus: string;
+  alerts: DirectDebitsAlert[];
+  mandates: DirectDebitsMandate[];
+  failedPaymentsList: DirectDebitsPayment[];
+}
+
+export interface DirectDebitsAlertsResponse {
+  alerts: DirectDebitsAlert[];
+}
+
+export interface DirectDebitsMandatesResponse {
+  mandates: DirectDebitsMandate[];
+}
+
+export interface DirectDebitsPaymentsResponse {
+  payments: DirectDebitsPayment[];
+}
+
+export interface DirectDebitsTimelineResponse {
+  events: DirectDebitsEvent[];
+}
+
+export type DirectDebitsSettingsEnvironment = typeof DirectDebitsSettingsEnvironment[keyof typeof DirectDebitsSettingsEnvironment];
+
+
+export const DirectDebitsSettingsEnvironment = {
+  sandbox: 'sandbox',
+  live: 'live',
+} as const;
+
+export interface DirectDebitsSettings {
+  configured: boolean;
+  environment: DirectDebitsSettingsEnvironment;
+  webhookSecretConfigured: boolean;
+  /** @nullable */
+  webhookUrl: string | null;
+  createHubspotTasks: boolean;
+  /** @nullable */
+  alertOwnerId: string | null;
+  /** @nullable */
+  lastImportStartedAt: string | null;
+  /** @nullable */
+  lastImportFinishedAt: string | null;
+  lastImportStatus: string;
+  /** @nullable */
+  lastImportError: string | null;
+  /** @nullable */
+  lastCatchupStartedAt: string | null;
+  /** @nullable */
+  lastCatchupFinishedAt: string | null;
+  lastCatchupStatus: string;
+  /** @nullable */
+  lastCatchupError: string | null;
+  /** @nullable */
+  lastWebhookReceivedAt: string | null;
+}
+
+export interface DirectDebitsSettingsUpdate {
+  createHubspotTasks?: boolean;
+  /**
+     * @maxLength 120
+     * @nullable
+     */
+  alertOwnerId?: string | null;
+}
+
+export interface DirectDebitsOwner {
+  id: string;
+  name: string;
+  /** @nullable */
+  email: string | null;
+}
+
+export type DirectDebitsJobStatusStatus = typeof DirectDebitsJobStatusStatus[keyof typeof DirectDebitsJobStatusStatus];
+
+
+export const DirectDebitsJobStatusStatus = {
+  running: 'running',
+  succeeded: 'succeeded',
+  failed: 'failed',
+} as const;
+
+export interface DirectDebitsJobStatus {
+  status: DirectDebitsJobStatusStatus;
+  message: string;
 }
 
 export interface ErrorResponse {
@@ -715,6 +1695,29 @@ export const UploadServiceDeskCsvKind = {
   outstanding: 'outstanding',
 } as const;
 
+export type UploadServiceDeskCostReportParams = {
+filename: string;
+kind: UploadServiceDeskCostReportKind;
+};
+
+export type UploadServiceDeskCostReportKind = typeof UploadServiceDeskCostReportKind[keyof typeof UploadServiceDeskCostReportKind];
+
+
+export const UploadServiceDeskCostReportKind = {
+  all_in_job: 'all_in_job',
+  engineer_cost: 'engineer_cost',
+} as const;
+
+export type PreviewServiceDeskScheduleParams = {
+filename: string;
+};
+
+export type ConfirmServiceDeskScheduleParams = {
+filename: string;
+currentFingerprint: string;
+incomingFingerprint: string;
+};
+
 export type GetServiceDeskHubSpotProperties200 = { [key: string]: unknown };
 
 export type GetMarketingOverviewParams = {
@@ -725,6 +1728,10 @@ period?: GetMarketingOverviewPeriod;
  * @pattern ^\d{4}-(0[1-9]|1[0-2])$
  */
 month?: string;
+/**
+ * Bypass the short-lived marketing source cache and read connected sources again.
+ */
+fresh?: boolean;
 };
 
 export type GetMarketingOverviewRange = typeof GetMarketingOverviewRange[keyof typeof GetMarketingOverviewRange];
@@ -733,6 +1740,7 @@ export type GetMarketingOverviewRange = typeof GetMarketingOverviewRange[keyof t
 export const GetMarketingOverviewRange = {
   '7d': '7d',
   '30d': '30d',
+  '60d': '60d',
   '90d': '90d',
 } as const;
 
@@ -743,4 +1751,90 @@ export const GetMarketingOverviewPeriod = {
   rolling: 'rolling',
   month: 'month',
 } as const;
+
+export type GetAccountsCreditChecksParams = {
+/**
+ * @maxLength 200
+ */
+search?: string;
+};
+
+export type SearchAccountsHubSpotDealsParams = {
+/**
+ * @minLength 2
+ * @maxLength 120
+ */
+query: string;
+};
+
+export type GetDirectDebitsAlertsParams = {
+severity?: GetDirectDebitsAlertsSeverity;
+acknowledged?: boolean;
+};
+
+export type GetDirectDebitsAlertsSeverity = typeof GetDirectDebitsAlertsSeverity[keyof typeof GetDirectDebitsAlertsSeverity];
+
+
+export const GetDirectDebitsAlertsSeverity = {
+  red: 'red',
+  amber: 'amber',
+  green: 'green',
+} as const;
+
+export type GetDirectDebitsMandatesParams = {
+/**
+ * @maxLength 120
+ */
+search?: string;
+/**
+ * @maxLength 40
+ */
+status?: string;
+};
+
+export type GetDirectDebitsCustomersParams = {
+/**
+ * @maxLength 120
+ */
+search?: string;
+};
+
+export type GetDirectDebitsCustomers200 = {
+  customers: DirectDebitsCustomer[];
+};
+
+export type SearchDirectDebitsHubspotCompaniesParams = {
+/**
+ * @minLength 2
+ * @maxLength 120
+ */
+query: string;
+};
+
+export type SearchDirectDebitsHubspotCompanies200 = {
+  companies: DirectDebitsHubspotCompany[];
+};
+
+export type GetDirectDebitsPaymentsParams = {
+/**
+ * @maxLength 40
+ */
+status?: string;
+/**
+ * @maxLength 120
+ */
+search?: string;
+};
+
+export type GetDirectDebitsTimelineParams = {
+/**
+ * @minLength 1
+ * @maxLength 120
+ */
+customerId: string;
+};
+
+export type GetDirectDebitsOwners200 = {
+  owners: DirectDebitsOwner[];
+};
 

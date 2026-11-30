@@ -12,13 +12,14 @@ const SHAREPOINT_SITE_URL =
 const SHAREPOINT_DISPLAY_PATH = "Shared Documents/Reporting/Marketing";
 const REPORTING_FOLDER = "Reporting";
 const MARKETING_FOLDER = "Marketing";
-const UPLOAD_CHUNK_BYTES = 5 * 1024 * 1024;
+const MAX_SIMPLE_UPLOAD_BYTES = 250 * 1024 * 1024;
 
 type GraphItem = {
   id: string;
   name: string;
   size?: number;
   webUrl?: string;
+  file?: Record<string, unknown>;
   folder?: Record<string, unknown>;
   parentReference?: { id?: string };
 };
@@ -185,30 +186,60 @@ async function findExistingFile(
   ) ?? null;
 }
 
-async function uploadPdfBytes(uploadUrl: string, content: Uint8Array): Promise<GraphItem> {
-  let uploadedItem: GraphItem | null = null;
-  for (let start = 0; start < content.length; start += UPLOAD_CHUNK_BYTES) {
-    const end = Math.min(start + UPLOAD_CHUNK_BYTES, content.length);
-    const chunk = content.subarray(start, end);
-    const response = await fetch(uploadUrl, {
+async function uploadPdfContent(
+  token: string,
+  driveId: string,
+  fileId: string,
+  content: Uint8Array,
+): Promise<void> {
+  const response = await fetch(
+    `${GRAPH_BASE}/drives/${encodeURIComponent(driveId)}`
+    + `/items/${encodeURIComponent(fileId)}/content`,
+    {
       method: "PUT",
       headers: {
-        "Content-Type": "application/octet-stream",
-        "Content-Length": String(chunk.length),
-        "Content-Range": `bytes ${start}-${end - 1}/${content.length}`,
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/pdf",
       },
-      body: chunk,
-    });
-    const item = await response.json().catch(() => ({})) as GraphItem;
-    if (!response.ok) {
-      throw requestError("SharePoint rejected the Marketing PDF upload", response.status);
+      body: content,
+    },
+  );
+  const payload = await response.json().catch(() => ({})) as {
+    error?: { code?: string; message?: string };
+  };
+  if (!response.ok) {
+    throw requestError(
+      "SharePoint rejected the Marketing PDF content"
+      + (payload.error?.code ? ` (${payload.error.code})` : "")
+      + (payload.error?.message ? `: ${payload.error.message}` : ""),
+      response.status,
+    );
+  }
+}
+
+async function removeEmptyPlaceholder(
+  token: string,
+  driveId: string,
+  fileId: string,
+  filename: string,
+): Promise<void> {
+  try {
+    const item = await graphRequest(
+      token,
+      "GET",
+      `/drives/${encodeURIComponent(driveId)}`
+      + `/items/${encodeURIComponent(fileId)}?$select=id,name,size`,
+    ) as GraphItem;
+    if (item.name === filename && Number(item.size ?? 0) === 0) {
+      await graphRequest(
+        token,
+        "DELETE",
+        `/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(fileId)}`,
+      );
     }
-    if (end === content.length && item.id) uploadedItem = item;
+  } catch {
+    // Keep the original upload error; cleanup is limited to this new empty item.
   }
-  if (!uploadedItem?.id) {
-    throw new Error("SharePoint did not confirm the Marketing PDF upload");
-  }
-  return uploadedItem;
 }
 
 function safeFailureMessage(error: unknown): string {
@@ -266,19 +297,21 @@ export async function uploadMonthlyMarketingReportForMonth(
       throw new Error("The generated Marketing PDF was empty");
     }
 
-    stage = "sharepoint_upload_session";
-    const sessionPath =
+    if (pdf.byteLength > MAX_SIMPLE_UPLOAD_BYTES) {
+      throw new Error("The generated Marketing PDF exceeds SharePoint's simple-upload limit");
+    }
+
+    stage = "sharepoint_file_create";
+    const createFilePath =
       `/drives/${encodeURIComponent(driveId)}`
-      + `/items/${encodeURIComponent(folder.id)}:/${encodeURIComponent(filename)}`
-      + `:/createUploadSession`;
-    let session: { uploadUrl?: string };
+      + `/items/${encodeURIComponent(folder.id)}/children`;
+    let createdFile: GraphItem;
     try {
-      session = await graphRequest(token, "POST", sessionPath, {
-        item: {
-          name: filename,
-          "@microsoft.graph.conflictBehavior": "fail",
-        },
-      }) as { uploadUrl?: string };
+      createdFile = await graphRequest(token, "POST", createFilePath, {
+        name: filename,
+        file: {},
+        "@microsoft.graph.conflictBehavior": "fail",
+      }) as GraphItem;
     } catch (error) {
       const httpStatus = (error as GraphRequestError).httpStatus;
       if (httpStatus === 409 || httpStatus === 412) {
@@ -289,53 +322,45 @@ export async function uploadMonthlyMarketingReportForMonth(
       }
       throw error;
     }
-    if (!session.uploadUrl) {
-      throw new Error("Microsoft Graph did not return a Marketing PDF upload session");
+    if (!createdFile.id || !createdFile.file) {
+      throw new Error("SharePoint did not confirm the new Marketing PDF file");
     }
 
     stage = "sharepoint_upload";
-    let uploaded: GraphItem;
     try {
-      uploaded = await uploadPdfBytes(session.uploadUrl, pdf);
-    } catch (error) {
-      const httpStatus = (error as GraphRequestError).httpStatus;
-      if (httpStatus === 409 || httpStatus === 412) {
-        const concurrentUpload = await findExistingFile(token, driveId, folder.id, filename);
-        if (concurrentUpload) {
-          return alreadyUploadedResult(reportMonth, filename, concurrentUpload);
-        }
+      await uploadPdfContent(token, driveId, createdFile.id, pdf);
+      stage = "sharepoint_verify";
+      const verified = await graphRequest(
+        token,
+        "GET",
+        `/drives/${encodeURIComponent(driveId)}`
+        + `/items/${encodeURIComponent(createdFile.id)}?$select=id,name,size,webUrl,parentReference`,
+      ) as GraphItem;
+      if (
+        verified.name !== filename
+        || Number(verified.size) !== pdf.byteLength
+        || (verified.parentReference?.id && verified.parentReference.id !== folder.id)
+      ) {
+        throw new Error("SharePoint verification did not match the Marketing PDF");
       }
+
+      logger.info({
+        reportMonth,
+        filename,
+        sizeBytes: pdf.byteLength,
+        destination: SHAREPOINT_DISPLAY_PATH,
+      }, "Monthly Marketing PDF uploaded and verified in SharePoint");
+      return {
+        status: "uploaded",
+        reportMonth,
+        filename,
+        sizeBytes: pdf.byteLength,
+        ...(verified.webUrl ? { webUrl: verified.webUrl } : {}),
+      };
+    } catch (error) {
+      await removeEmptyPlaceholder(token, driveId, createdFile.id, filename);
       throw error;
     }
-
-    stage = "sharepoint_verify";
-    const verified = await graphRequest(
-      token,
-      "GET",
-      `/drives/${encodeURIComponent(driveId)}`
-      + `/items/${encodeURIComponent(uploaded.id)}?$select=id,name,size,webUrl,parentReference`,
-    ) as GraphItem;
-    if (
-      verified.name !== filename
-      || Number(verified.size) !== pdf.byteLength
-      || (verified.parentReference?.id && verified.parentReference.id !== folder.id)
-    ) {
-      throw new Error("SharePoint verification did not match the Marketing PDF");
-    }
-
-    logger.info({
-      reportMonth,
-      filename,
-      sizeBytes: pdf.byteLength,
-      destination: SHAREPOINT_DISPLAY_PATH,
-    }, "Monthly Marketing PDF uploaded and verified in SharePoint");
-    return {
-      status: "uploaded",
-      reportMonth,
-      filename,
-      sizeBytes: pdf.byteLength,
-      ...(verified.webUrl ? { webUrl: verified.webUrl } : {}),
-    };
   } catch (error) {
     logger.error({
       reportMonth,

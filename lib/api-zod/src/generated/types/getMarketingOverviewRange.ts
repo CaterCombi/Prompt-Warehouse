@@ -12,5 +12,6 @@ export type GetMarketingOverviewRange = typeof GetMarketingOverviewRange[keyof t
 export const GetMarketingOverviewRange = {
   '7d': '7d',
   '30d': '30d',
+  '60d': '60d',
   '90d': '90d',
 } as const;

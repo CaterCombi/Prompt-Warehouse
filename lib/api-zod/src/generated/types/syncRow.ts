@@ -26,6 +26,14 @@ export interface SyncRow {
   shopifyProductStatus: string | null;
   /** @nullable */
   shopifyPublished: boolean | null;
+  /** @nullable */
+  shopifyWebsiteVisible: boolean | null;
+  /** @nullable */
+  amtSalePrice: number | null;
+  /** @nullable */
+  shopifyPrice: number | null;
+  /** @nullable */
+  priceMismatch: boolean | null;
   action: SyncRowAction;
   reason: string;
 }

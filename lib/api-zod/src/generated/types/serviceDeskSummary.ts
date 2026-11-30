@@ -5,7 +5,12 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { MonthlyAllJobsReportHistoryEntry } from './monthlyAllJobsReportHistoryEntry';
+import type { ServiceDeskSummaryLastScheduleImportFreshness } from './serviceDeskSummaryLastScheduleImportFreshness';
 import type { ServiceDeskSummaryLastScheduleImportStatus } from './serviceDeskSummaryLastScheduleImportStatus';
+import type { ServiceDeskSummaryLastSchedulePollStatus } from './serviceDeskSummaryLastSchedulePollStatus';
+import type { ServiceDeskSummaryMonthlyAllJobsReportCheckStatus } from './serviceDeskSummaryMonthlyAllJobsReportCheckStatus';
+import type { ServiceDeskSummaryMonthlyAllJobsReportStatus } from './serviceDeskSummaryMonthlyAllJobsReportStatus';
 
 export interface ServiceDeskSummary {
   openTicketsNow: number;
@@ -26,5 +31,31 @@ export interface ServiceDeskSummary {
   lastScheduleImportStatus: ServiceDeskSummaryLastScheduleImportStatus;
   /** @nullable */
   lastScheduleImportError: string | null;
+  /** Freshness of the most recent successful schedule snapshot, based on a 24-hour window. */
+  lastScheduleImportFreshness: ServiceDeskSummaryLastScheduleImportFreshness;
+  lastScheduleImportFreshnessWindowHours: number;
+  /** @nullable */
+  lastSchedulePollAt: Date | null;
+  lastSchedulePollStatus: ServiceDeskSummaryLastSchedulePollStatus;
+  consecutiveSchedulePollFailures: number;
+  /** @nullable */
+  lastSchedulePollFailureAt: Date | null;
+  /** Freshness of the latest observed monthly Joblogic All Jobs export. */
+  monthlyAllJobsReportStatus: ServiceDeskSummaryMonthlyAllJobsReportStatus;
+  /** @nullable */
+  monthlyAllJobsReportFilename: string | null;
+  /** @nullable */
+  monthlyAllJobsReportModifiedAt: Date | null;
+  /** @nullable */
+  monthlyAllJobsReportAgeDays: number | null;
+  /** @nullable */
+  monthlyAllJobsReportMaxAgeDays: number | null;
+  /** @nullable */
+  monthlyAllJobsReportObservedAt: Date | null;
+  /** Outcome of the latest scheduled monthly Joblogic All Jobs source check. */
+  monthlyAllJobsReportCheckStatus: ServiceDeskSummaryMonthlyAllJobsReportCheckStatus;
+  /** @nullable */
+  monthlyAllJobsReportCheckAt: Date | null;
+  monthlyAllJobsReportHistory: MonthlyAllJobsReportHistoryEntry[];
   [key: string]: unknown;
  }

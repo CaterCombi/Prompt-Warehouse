@@ -1,6 +1,10 @@
 // SharePoint / Microsoft Graph integration using Azure AD app-only auth
 // Uses client credentials flow (no user login required) — full Sites.ReadWrite.All access
 import { logger } from "./logger";
+import {
+  isSalePriceColumn,
+  parseSharePointSalePrice,
+} from "./sharepointPricing";
 
 const TENANT_ID = process.env["AZURE_TENANT_ID"] ?? process.env["TENANT_ID"] ?? "";
 const CLIENT_ID = process.env["AZURE_CLIENT_ID"] ?? process.env["CLIENT_ID"] ?? "";
@@ -15,7 +19,7 @@ const GRAPH_BASE = "https://graph.microsoft.com/v1.0";
 // Cached access token
 let cachedToken: { value: string; expiresAt: number } | null = null;
 
-async function getAccessToken(): Promise<string> {
+export async function getSharePointAccessToken(): Promise<string> {
   const now = Date.now();
   if (cachedToken && cachedToken.expiresAt > now + 60_000) {
     return cachedToken.value;
@@ -49,12 +53,8 @@ async function getAccessToken(): Promise<string> {
   return cachedToken.value;
 }
 
-export async function getSharePointAccessToken(): Promise<string> {
-  return getAccessToken();
-}
-
 async function graphRequest(method: string, pathOrUrl: string, body?: unknown): Promise<unknown> {
-  const token = await getAccessToken();
+  const token = await getSharePointAccessToken();
   const url = pathOrUrl.startsWith("https://") ? pathOrUrl : `${GRAPH_BASE}${pathOrUrl}`;
   const resp = await fetch(url, {
     method,
@@ -93,6 +93,7 @@ function assertGraphPath(path: string) {
 // Cached site ID and list ID
 let resolvedSiteId: string | null = null;
 let resolvedListId: string | null = null;
+let salePriceFieldName: string | null | undefined;
 
 async function getSiteId(): Promise<string> {
   if (resolvedSiteId) return resolvedSiteId;
@@ -171,6 +172,8 @@ interface ListItem {
 
 function mapItem(item: ListItem) {
   const f = item.fields;
+  const rawSalePrice = salePriceFieldName ? f[salePriceFieldName] : undefined;
+  const parsedSalePrice = parseSharePointSalePrice(rawSalePrice);
   const dateRetested = String(f["DateRetested"] ?? "");
   const retestedAt = new Date(dateRetested);
   const retestAgeMs = Date.now() - retestedAt.getTime();
@@ -192,6 +195,7 @@ function mapItem(item: ListItem) {
     features: String(f["Features"] ?? ""),
     datePurchased: String(f["DatePurchased"] ?? ""),
     dateSold: String(f["DateSold"] ?? ""),
+    salePrice: parsedSalePrice,
     dateRetested,
     needsRetest,
     supplier: String(f["Supplier"] ?? ""),
@@ -201,8 +205,29 @@ function mapItem(item: ListItem) {
   };
 }
 
+async function getSalePriceFieldName(siteId: string, listId: string) {
+  if (salePriceFieldName !== undefined) return salePriceFieldName;
+  try {
+    const response = (await graphGet(
+      `/sites/${siteId}/lists/${listId}/columns?$select=name,displayName`,
+    )) as { value?: Array<{ name?: string; displayName?: string }> };
+    salePriceFieldName =
+      response.value?.find(
+        (column) => isSalePriceColumn(column.displayName),
+      )?.name ?? null;
+    if (!salePriceFieldName) {
+      logger.warn("AMT Sale Price (excluding VAT) column was not found");
+    }
+  } catch (error) {
+    salePriceFieldName = null;
+    logger.warn({ err: error }, "Could not resolve AMT Sale Price column");
+  }
+  return salePriceFieldName;
+}
+
 export async function getAssets(search?: string, status?: string) {
   const [siteId, listId] = await Promise.all([getSiteId(), getListId()]);
+  await getSalePriceFieldName(siteId, listId);
 
   const allItems: ListItem[] = [];
   let nextUrl: string | null = `/sites/${siteId}/lists/${listId}/items?expand=fields&$top=999`;
@@ -279,62 +304,4 @@ export async function getSharePointGraphJson(path: string): Promise<unknown> {
 export async function postSharePointGraphJson(path: string, body: unknown): Promise<unknown> {
   assertGraphPath(path);
   return graphPost(path, body);
-}
-
-export class SharePointConflictError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "SharePointConflictError";
-  }
-}
-
-export interface SharePointDriveFile {
-  id: string;
-  name: string;
-  webUrl?: string;
-  size?: number;
-}
-
-export async function uploadSharePointDriveFile(
-  driveId: string,
-  parentItemId: string,
-  fileName: string,
-  content: Uint8Array,
-  contentType: string,
-): Promise<SharePointDriveFile> {
-  if (!fileName || /[\\/:*?"<>|]/.test(fileName)) {
-    throw new Error("SharePoint file name contains unsupported characters.");
-  }
-  const token = await getAccessToken();
-  const path = `/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(parentItemId)}:/${encodeURIComponent(fileName)}:/content?@microsoft.graph.conflictBehavior=fail`;
-  const url = `${GRAPH_BASE}${path}`;
-  const response = await fetch(url, {
-    method: "PUT",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": contentType,
-    },
-    body: content,
-  });
-  const payload = (await response.json().catch(() => ({}))) as {
-    id?: string;
-    name?: string;
-    webUrl?: string;
-    size?: number;
-    error?: { message?: string; code?: string };
-  };
-  if (response.status === 409 || payload.error?.code === "nameAlreadyExists") {
-    throw new SharePointConflictError(payload.error?.message ?? `A file named "${fileName}" already exists.`);
-  }
-  if (!response.ok || !payload.id || !payload.name) {
-    throw new Error(
-      `SharePoint file upload failed (${response.status}): ${payload.error?.message ?? JSON.stringify(payload)}`,
-    );
-  }
-  return {
-    id: payload.id,
-    name: payload.name,
-    webUrl: payload.webUrl,
-    size: payload.size,
-  };
 }

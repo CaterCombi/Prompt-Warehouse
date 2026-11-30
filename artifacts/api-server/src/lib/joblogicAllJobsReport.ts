@@ -2,7 +2,9 @@ import { Client } from "basic-ftp";
 import { Writable } from "node:stream";
 import { getSharePointAccessToken } from "./sharepoint.js";
 import {
+  assessAllJobsReportFreshness,
   buildAllJobsSharePointFilename,
+  resolveAllJobsReportMaxAgeDays,
   selectNewestAllJobsReport,
 } from "./joblogicAllJobsReportCore.js";
 
@@ -38,6 +40,13 @@ export type JoblogicAllJobsUploadResult =
       sharePointSizeBytes: number;
       sizeMatches: boolean;
     }
+  | {
+      status: "stale";
+      filename: string;
+      sourceModifiedAt: string;
+      ageDays: number;
+      maxAgeDays: number;
+    }
   | { status: "no_report" };
 
 export class JoblogicAllJobsUploadError extends Error {
@@ -48,6 +57,50 @@ export class JoblogicAllJobsUploadError extends Error {
   ) {
     super(message);
     this.name = "JoblogicAllJobsUploadError";
+  }
+}
+
+export async function inspectNewestAllJobsReport(): Promise<{
+  filename: string;
+  sourceModifiedAt: string;
+} | null> {
+  const host = process.env.FTP_HOST;
+  const user = process.env.FTP_USER;
+  const password = process.env.FTP_PASSWORD;
+  if (!host || !user || !password) {
+    throw new JoblogicAllJobsUploadError(
+      "configuration",
+      "The configured FTP credentials are unavailable",
+    );
+  }
+
+  const client = new Client(20_000);
+  client.ftp.verbose = false;
+  try {
+    await client.access({
+      host,
+      port: FTP_PORT,
+      user,
+      password,
+      secure: false,
+    });
+    const newest = selectNewestAllJobsReport(await client.list(FTP_LOGIN_DIRECTORY));
+    if (!newest) return null;
+    if (!(newest.modifiedAt instanceof Date) || !Number.isFinite(newest.modifiedAt.getTime())) {
+      throw new Error("The newest All Jobs report has no modified time");
+    }
+    return {
+      filename: buildAllJobsSharePointFilename(newest.modifiedAt),
+      sourceModifiedAt: newest.modifiedAt.toISOString(),
+    };
+  } catch (error) {
+    if (error instanceof JoblogicAllJobsUploadError) throw error;
+    throw new JoblogicAllJobsUploadError(
+      "ftp_list",
+      safeErrorMessage(error),
+    );
+  } finally {
+    client.close();
   }
 }
 
@@ -261,7 +314,9 @@ async function downloadFile(client: Client, filename: string): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
-export async function uploadNewestAllJobsReport(): Promise<JoblogicAllJobsUploadResult> {
+export async function uploadNewestAllJobsReport(
+  maxAgeDays = resolveAllJobsReportMaxAgeDays(),
+): Promise<JoblogicAllJobsUploadResult> {
   const host = process.env.FTP_HOST;
   const user = process.env.FTP_USER;
   const password = process.env.FTP_PASSWORD;
@@ -289,11 +344,21 @@ export async function uploadNewestAllJobsReport(): Promise<JoblogicAllJobsUpload
     const files = await client.list(FTP_LOGIN_DIRECTORY);
     const newest = selectNewestAllJobsReport(files);
     if (!newest) return { status: "no_report" };
-    if (!newest.modifiedAt) {
+    const modifiedAt = newest.modifiedAt;
+    if (!(modifiedAt instanceof Date) || !Number.isFinite(modifiedAt.getTime())) {
       throw new Error("The newest All Jobs report has no modified time");
     }
-    const modifiedAt = newest.modifiedAt;
     const sharePointFilename = buildAllJobsSharePointFilename(modifiedAt);
+    const freshness = assessAllJobsReportFreshness(modifiedAt, new Date(), maxAgeDays);
+    if (freshness.stale) {
+      return {
+        status: "stale",
+        filename: sharePointFilename,
+        sourceModifiedAt: modifiedAt.toISOString(),
+        ageDays: freshness.ageDays,
+        maxAgeDays,
+      };
+    }
 
     stage = "ftp_download";
     const content = await downloadFile(client, newest.name);

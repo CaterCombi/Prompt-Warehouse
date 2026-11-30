@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, timestamp, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, timestamp, jsonb, date, uniqueIndex, numeric, doublePrecision } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 
 /** Service Desk data is intentionally isolated from warehouse tables. */
@@ -28,6 +28,22 @@ export const serviceDeskJobs = pgTable("service_desk_jobs", {
   completedAt: timestamp("completed_at", { withTimezone: true }),
   sourceFile: text("source_file"),
   ingestedAt: timestamp("ingested_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const serviceDeskJobCosts = pgTable("service_desk_job_costs", {
+  jobRef: text("job_ref").primaryKey(),
+  site: text("site"),
+  postcode: text("postcode"),
+  jobStatus: text("job_status"),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  reportedTotalCost: numeric("reported_total_cost"),
+  reportedComponents: jsonb("reported_components").notNull().default({}),
+  manualComponents: jsonb("manual_components").notNull().default({}),
+  manualNote: text("manual_note"),
+  latestAllJobsFile: text("latest_all_jobs_file"),
+  latestCostFile: text("latest_cost_file"),
+  importedAt: timestamp("imported_at", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
 export const serviceDeskAssets = pgTable("service_desk_assets", {
@@ -62,6 +78,7 @@ export const serviceDeskIngestionLog = pgTable("service_desk_ingestion_log", {
 export const serviceDeskProcessedFiles = pgTable("service_desk_processed_files", {
   id: serial("id").primaryKey(),
   filename: text("filename").notNull().unique(),
+  contentSha256: text("content_sha256"),
   processedAt: timestamp("processed_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
@@ -86,6 +103,25 @@ export const serviceDeskLegacyImports = pgTable("service_desk_legacy_imports", {
   counts: jsonb("counts").notNull(),
   mapReady: integer("map_ready").notNull(),
   importedAt: timestamp("imported_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const serviceDeskReminderEmails = pgTable("service_desk_reminder_emails", {
+  id: serial("id").primaryKey(),
+  assetRef: text("asset_ref").notNull(),
+  serviceDueDate: date("service_due_date", { mode: "string" }).notNull(),
+  status: text("status").notNull(),
+  errorMessage: text("error_message"),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, table => [
+  uniqueIndex("service_desk_reminder_asset_due_unique").on(table.assetRef, table.serviceDueDate),
+]);
+
+export const serviceDeskJoblogicReportSettings = pgTable("service_desk_joblogic_report_settings", {
+  id: text("id").primaryKey(),
+  maxAgeDays: doublePrecision("max_age_days").notNull(),
+  updatedBy: text("updated_by").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 export const insertServiceDeskTicketSchema = createInsertSchema(serviceDeskTickets);

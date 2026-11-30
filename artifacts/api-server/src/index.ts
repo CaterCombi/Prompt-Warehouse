@@ -1,8 +1,9 @@
 import app from "./app";
 import { logger } from "./lib/logger";
 import { scheduleMonthlyMarketingReportSharePointUpload } from "./lib/marketingMonthlyReportScheduler.js";
-import { scheduleServiceDeskSync } from "./lib/serviceDeskScheduler.js";
 import { scheduleMonthlyServiceDeskReportSharePointUpload } from "./lib/serviceDeskMonthlyReportScheduler.js";
+import { scheduleServiceDeskSync } from "./lib/serviceDeskScheduler.js";
+import { scheduleGoCardlessCatchup } from "./lib/gocardlessSync.js";
 
 const rawPort = process.env["PORT"];
 
@@ -28,4 +29,5 @@ app.listen(port, (err) => {
   scheduleServiceDeskSync();
   scheduleMonthlyMarketingReportSharePointUpload();
   scheduleMonthlyServiceDeskReportSharePointUpload();
+  scheduleGoCardlessCatchup();
 });

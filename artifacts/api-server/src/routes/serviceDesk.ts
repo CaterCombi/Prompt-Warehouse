@@ -1,15 +1,58 @@
 import { Router, raw, text } from "express";
 import { parse } from "csv-parse/sync";
-import { desc, eq, isNull, and, gte, lt, or, sql } from "drizzle-orm";
+import { desc, eq, isNotNull, isNull, and, gte, lt, ne, or, sql } from "drizzle-orm";
 import { db } from "@workspace/db";
-import { serviceDeskAssets, serviceDeskIngestionLog, serviceDeskJobs, serviceDeskSites, serviceDeskTickets } from "@workspace/db/schema";
+import { serviceDeskAssets, serviceDeskIngestionLog, serviceDeskJobCosts, serviceDeskJobs, serviceDeskProcessedFiles, serviceDeskSites, serviceDeskTickets } from "@workspace/db/schema";
 import { requireAuth } from "../middlewares/requireAuth.js";
-import { completedJobIdentity, date as parseJobLogicDate, importOutstandingCsv } from "../lib/serviceDeskIngestion.js";
+import { completedJobIdentity, date as parseJobLogicDate, importOutstandingCsv, SchedulePreviewConflictError, SchedulePreviewPayloadMismatchError } from "../lib/serviceDeskIngestion.js";
+import { parseOutstandingScheduleCsvPreview, safeScheduleCsvImportErrorMessage, safeScheduleCsvLogMessage } from "../lib/serviceDeskScheduleCsv.js";
 import { importLegacyServiceDesk } from "../lib/serviceDeskLegacyImport.js";
 import { canonicalServiceDeskJobType } from "../lib/serviceDeskJobTypes.js";
+import { deriveServiceDeskScheduleHealth, SERVICE_DESK_SCHEDULE_FRESHNESS_HOURS } from "../lib/serviceDeskScheduleHealth.js";
+import { previewScheduleChanges, scheduleFingerprint, type ScheduleVisit } from "../lib/serviceDeskSchedulePreview.js";
+import { countEngineerJobCostRows, parseAllInJobCostReport, parseEngineerJobCostReport } from "../lib/serviceDeskCostReports.js";
+import {
+  assessAllJobsReportFreshness,
+  validateAllJobsReportMaxAgeDays,
+} from "../lib/joblogicAllJobsReportCore.js";
+import {
+  getJoblogicAllJobsReportAgeSetting,
+  saveJoblogicAllJobsReportAgeSetting,
+} from "../lib/joblogicAllJobsReportSettings.js";
+import { requireManager } from "../middlewares/requireManager.js";
 
 const router = Router();
 router.use(requireAuth);
+
+router.get("/monthly-all-jobs-report/settings", requireManager, async (_req, res): Promise<void> => {
+  res.json(await getJoblogicAllJobsReportAgeSetting());
+});
+
+router.put("/monthly-all-jobs-report/settings", requireManager, async (req, res): Promise<void> => {
+  const body = req.body as { maxAgeDays?: unknown } | undefined;
+  if (body?.maxAgeDays === undefined) {
+    res.status(400).json({ error: "Enter the maximum report age in days." });
+    return;
+  }
+
+  let maxAgeDays: number;
+  try {
+    maxAgeDays = validateAllJobsReportMaxAgeDays(body.maxAgeDays);
+  } catch (error) {
+    res.status(400).json({
+      error: error instanceof Error ? error.message : "The report age limit is invalid.",
+    });
+    return;
+  }
+
+  try {
+    const user = (req as typeof req & { user: { username: string } }).user;
+    res.json(await saveJoblogicAllJobsReportAgeSetting(maxAgeDays, user.username));
+  } catch (error) {
+    req.log.error({ error }, "Failed to save the monthly Joblogic report age limit");
+    res.status(500).json({ error: "Could not save the monthly report age limit." });
+  }
+});
 
 const textValue = (v: unknown) => typeof v === "string" ? v.trim() || null : null;
 const iso = (v: string | null) => {
@@ -25,6 +68,24 @@ const iso = (v: string | null) => {
 const normaliseAssetRef = (ref: string) => ref.trim().toLowerCase().replace(/^0+/, "") || ref.trim().toLowerCase();
 const parseAssetRefs = (value: string | null) =>
   (value ?? "").split(/[,;]|\s+-|-\s+/).map(normaliseAssetRef).filter(Boolean);
+const finiteCost = (value: unknown): number | null =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+
+function costEstimateResponse(row: typeof serviceDeskJobCosts.$inferSelect) {
+  return {
+    jobRef: row.jobRef,
+    site: row.site,
+    postcode: row.postcode,
+    jobStatus: row.jobStatus,
+    completedAt: row.completedAt?.toISOString() ?? null,
+    reportedTotalCost: row.reportedTotalCost == null ? null : Number(row.reportedTotalCost),
+    reportedComponents: row.reportedComponents ?? {},
+    manualComponents: row.manualComponents ?? {},
+    manualNote: row.manualNote,
+    importedAt: row.importedAt?.toISOString() ?? null,
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
 async function logOutstandingImportFailure(filename: string, errorMessage: string, status: "error" | "empty" = "error") {
   await db.insert(serviceDeskIngestionLog).values({
     source: "csv_upload",
@@ -36,24 +97,120 @@ async function logOutstandingImportFailure(filename: string, errorMessage: strin
     metadata: { kind: "outstanding", filename, rowsImported: 0 },
   });
 }
+router.get("/cost-estimates", async (_req, res): Promise<void> => {
+  const rows = await db.select().from(serviceDeskJobCosts).orderBy(desc(serviceDeskJobCosts.completedAt), desc(serviceDeskJobCosts.jobRef));
+  res.json(rows.map(costEstimateResponse));
+});
+
+router.post("/cost-estimates/upload", text({ type: ["text/csv", "text/plain"], limit: "25mb" }), async (req, res): Promise<void> => {
+  const filename = textValue(req.query.filename) ?? "joblogic-cost-report.csv";
+  const reportKind = textValue(req.query.kind);
+  const body = typeof req.body === "string" ? req.body : "";
+  if (!body.trim()) { res.status(400).json({ error: "The CSV is empty." }); return; }
+  if (reportKind !== "all_in_job" && reportKind !== "engineer_cost") {
+    res.status(400).json({ error: "Choose an All in Job or Engineer Job Cost report." }); return;
+  }
+  try {
+    const allJobRows = reportKind === "all_in_job" ? parseAllInJobCostReport(body) : null;
+    const engineerGroups = reportKind === "engineer_cost" ? parseEngineerJobCostReport(body) : null;
+    if (allJobRows && !allJobRows.length || engineerGroups && !engineerGroups.length) {
+      res.status(400).json({ error: "The CSV contains no usable job rows." }); return;
+    }
+    const importedAt = new Date();
+    let rowsImported = 0;
+    await db.transaction(async tx => {
+      if (allJobRows) {
+        for (const record of allJobRows) {
+          await tx.insert(serviceDeskJobCosts).values({
+            jobRef: record.jobRef,
+            site: record.site,
+            postcode: record.postcode,
+            jobStatus: record.jobStatus,
+            completedAt: parseJobLogicDate(record.completedAt),
+            reportedTotalCost: record.reportedTotalCost == null ? null : String(record.reportedTotalCost),
+            latestAllJobsFile: filename,
+            importedAt,
+          }).onConflictDoUpdate({
+            target: serviceDeskJobCosts.jobRef,
+            set: {
+              site: record.site, postcode: record.postcode,
+              jobStatus: record.jobStatus, completedAt: parseJobLogicDate(record.completedAt),
+              reportedTotalCost: record.reportedTotalCost == null ? null : String(record.reportedTotalCost),
+              latestAllJobsFile: filename, importedAt,
+            },
+          });
+          rowsImported++;
+        }
+      } else {
+        for (const { jobRef, components } of engineerGroups ?? []) {
+          await tx.insert(serviceDeskJobCosts).values({
+            jobRef, reportedComponents: components, latestCostFile: filename, importedAt,
+          }).onConflictDoUpdate({
+            target: serviceDeskJobCosts.jobRef,
+            set: { reportedComponents: components, latestCostFile: filename, importedAt },
+          });
+        }
+        rowsImported = countEngineerJobCostRows(body);
+      }
+    });
+    const jobsMatched = allJobRows?.length ?? engineerGroups?.length ?? 0;
+    res.json({ filename, kind: reportKind, rowsImported, jobsMatched });
+  } catch (error) {
+    req.log.warn({ error, reportKind, filename }, "Joblogic cost report rejected");
+    res.status(400).json({ error: error instanceof Error ? error.message : "The Joblogic cost report could not be imported." });
+  }
+});
+
+router.put("/cost-estimates/:jobRef", async (req, res): Promise<void> => {
+  const rawRef = Array.isArray(req.params.jobRef) ? req.params.jobRef[0] : req.params.jobRef;
+  const jobRef = rawRef?.trim();
+  const body = req.body as { components?: unknown; note?: unknown } | undefined;
+  if (!jobRef || !body?.components || typeof body.components !== "object" || Array.isArray(body.components)) {
+    res.status(400).json({ error: "Enter manual cost values for this job." }); return;
+  }
+  const allowed = ["partsCost", "labourCost", "fuelCost", "travelCost", "ulezCost", "tunnelCost", "otherCost"];
+  const components: Record<string, number | null> = {};
+  for (const [key, value] of Object.entries(body.components as Record<string, unknown>)) {
+    if (!allowed.includes(key) || (value !== null && finiteCost(value) === null)) {
+      res.status(400).json({ error: "Costs must be non-negative amounts or blank." }); return;
+    }
+    components[key] = value === null ? null : finiteCost(value);
+  }
+  const note = typeof body.note === "string" ? body.note.trim() : "";
+  if (note.length > 500) { res.status(400).json({ error: "The note must be 500 characters or fewer." }); return; }
+  await db.insert(serviceDeskJobCosts).values({
+    jobRef, manualComponents: components, manualNote: note || null, updatedAt: new Date(),
+  }).onConflictDoUpdate({
+    target: serviceDeskJobCosts.jobRef,
+    set: { manualComponents: components, manualNote: note || null, updatedAt: new Date() },
+  });
+  const [saved] = await db.select().from(serviceDeskJobCosts).where(eq(serviceDeskJobCosts.jobRef, jobRef)).limit(1);
+  if (!saved) { res.status(404).json({ error: "Job cost record was not found after saving." }); return; }
+  res.json(costEstimateResponse(saved));
+});
+
 router.get("/summary", async (req, res) => {
   try {
     const now = new Date();
     const month = typeof req.query.month === "string" ? req.query.month : `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
     const start = iso(`${month}-01T00:00:00Z`) ?? new Date(now.getUTCFullYear(), now.getUTCMonth(), 1);
     const end = new Date(start); end.setUTCMonth(end.getUTCMonth() + 1);
-    const [open, tickets, jobs, allJobs, last, scheduleImports, schedulePolls] = await Promise.all([
+    const [open, tickets, jobs, allJobs, last, scheduleImports, schedulePolls, processedScheduleFiles, monthlyReportRecords, monthlyReportCheckRecords] = await Promise.all([
       db.select({ count: sql<number>`count(*)` }).from(serviceDeskTickets).where(isNull(serviceDeskTickets.closedAt)),
       db.select({ count: sql<number>`count(*)` }).from(serviceDeskTickets).where(and(gte(serviceDeskTickets.createdAt, start), lt(serviceDeskTickets.createdAt, end))),
       db.select({ count: sql<number>`count(distinct ${serviceDeskJobs.jobRef})` }).from(serviceDeskJobs).where(and(gte(serviceDeskJobs.completedAt, start), lt(serviceDeskJobs.completedAt, end))),
       db.select({ completedAt: serviceDeskJobs.completedAt, scheduledAt: serviceDeskJobs.scheduledAt, ingestedAt: serviceDeskJobs.ingestedAt }).from(serviceDeskJobs).where(sql`${serviceDeskJobs.completedAt} is not null or ${serviceDeskJobs.scheduledAt} is not null`),
-      db.select().from(serviceDeskIngestionLog).orderBy(desc(serviceDeskIngestionLog.createdAt)).limit(1),
+      db.select().from(serviceDeskIngestionLog)
+        .where(ne(serviceDeskIngestionLog.source, "joblogic_all_jobs"))
+        .orderBy(desc(serviceDeskIngestionLog.createdAt))
+        .limit(1),
       db.select({
         createdAt: serviceDeskIngestionLog.createdAt,
         status: serviceDeskIngestionLog.status,
         source: serviceDeskIngestionLog.source,
         rowsImported: serviceDeskIngestionLog.ticketsImported,
         errorMessage: serviceDeskIngestionLog.errorMessage,
+        metadata: serviceDeskIngestionLog.metadata,
       }).from(serviceDeskIngestionLog)
         .where(and(
           or(
@@ -63,7 +220,7 @@ router.get("/summary", async (req, res) => {
           sql`${serviceDeskIngestionLog.metadata}->>'kind' = 'outstanding'`,
         ))
         .orderBy(desc(serviceDeskIngestionLog.createdAt))
-        .limit(31),
+        .limit(100),
       db.select({
         createdAt: serviceDeskIngestionLog.createdAt,
         status: serviceDeskIngestionLog.status,
@@ -76,28 +233,143 @@ router.get("/summary", async (req, res) => {
         ))
         .orderBy(desc(serviceDeskIngestionLog.createdAt))
         .limit(100),
+      db.select({
+        createdAt: serviceDeskProcessedFiles.processedAt,
+        filename: serviceDeskProcessedFiles.filename,
+      }).from(serviceDeskProcessedFiles)
+        .where(sql`${serviceDeskProcessedFiles.filename} ~* ${String.raw`^(Outstanding Jobs by Engineer|Engineer[_ ]visits[_ ]Past[_ ]14[_ ]days[_ ]\+[_ ]Future[_ ]Visits)(?:[_ ][0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?\.csv$`}`)
+        .orderBy(desc(serviceDeskProcessedFiles.processedAt))
+        .limit(100),
+      db.select({
+        createdAt: serviceDeskIngestionLog.createdAt,
+        status: serviceDeskIngestionLog.status,
+        metadata: serviceDeskIngestionLog.metadata,
+      }).from(serviceDeskIngestionLog)
+        .where(and(
+          eq(serviceDeskIngestionLog.source, "joblogic_all_jobs"),
+          sql`${serviceDeskIngestionLog.metadata}->>'kind' = 'monthly_all_jobs_report'`,
+        ))
+        .orderBy(desc(serviceDeskIngestionLog.createdAt))
+        .limit(12),
+      db.select({
+        createdAt: serviceDeskIngestionLog.createdAt,
+        metadata: serviceDeskIngestionLog.metadata,
+      }).from(serviceDeskIngestionLog)
+        .where(and(
+          eq(serviceDeskIngestionLog.source, "joblogic_all_jobs"),
+          sql`${serviceDeskIngestionLog.metadata}->>'kind' = 'monthly_all_jobs_check'`,
+        ))
+        .orderBy(desc(serviceDeskIngestionLog.createdAt))
+        .limit(1),
     ]);
     const days = new Set(allJobs.map(j => j.completedAt).filter(d => d && d >= start && d < end).map(d => d!.toISOString().slice(0, 10)));
     const outstanding = allJobs.filter(j => j.scheduledAt && !j.completedAt).sort((a, b) => b.ingestedAt.getTime() - a.ingestedAt.getTime())[0];
-    const latestScheduleImport = scheduleImports[0];
-    const latestSuccessfulScheduleImport = scheduleImports.find(row => row.status === "success" && (row.rowsImported == null || Number(row.rowsImported) > 0));
-    const latestSuccessfulImportAt = latestSuccessfulScheduleImport?.createdAt ?? null;
-    const lastScheduleImportFreshness = !latestSuccessfulImportAt
-      ? "never"
-      : now.getTime() - latestSuccessfulImportAt.getTime() > 24 * 60 * 60 * 1000
-        ? "stale"
-        : "fresh";
-    const latestSchedulePoll = schedulePolls[0];
-    let consecutiveSchedulePollFailures = 0;
-    for (const poll of schedulePolls) {
-      if (poll.status === "success") break;
-      consecutiveSchedulePollFailures++;
+    const loggedSuccessfulFilenames = new Set(scheduleImports
+      .filter(row => row.status === "success")
+      .map(row => {
+        const metadata = row.metadata as { filename?: unknown } | null;
+        return typeof metadata?.filename === "string" ? metadata.filename : null;
+      })
+      .filter((filename): filename is string => filename !== null));
+    const legacyScheduleImports = processedScheduleFiles
+      .filter(row => !loggedSuccessfulFilenames.has(row.filename))
+      .map(row => ({
+        createdAt: row.createdAt,
+        status: "success",
+        source: "ftps",
+        rowsImported: null,
+        errorMessage: null,
+        metadata: { kind: "outstanding", filename: row.filename, legacyImportRecord: true },
+      }));
+    const allScheduleImports = [...scheduleImports, ...legacyScheduleImports]
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .slice(0, 100);
+    const latestScheduleAttempt = allScheduleImports[0];
+    const scheduleHealth = deriveServiceDeskScheduleHealth(allScheduleImports, schedulePolls, now);
+    const monthlyReportRecord = monthlyReportRecords[0];
+    const monthlyAllJobsReportHistory: {
+      filename: string | null;
+      modifiedAt: string | null;
+      ageDays: number | null;
+      status: "missing" | "fresh" | "stale";
+    }[] = [];
+    for (const record of monthlyReportRecords) {
+      const metadata = record.metadata as Record<string, unknown> | null;
+      const status = metadata?.status;
+      if (status === "missing") {
+        monthlyAllJobsReportHistory.push({
+          filename: null,
+          modifiedAt: null,
+          ageDays: null,
+          status: "missing",
+        });
+        continue;
+      }
+      if ((status === "fresh" || status === "stale")
+        && typeof metadata?.filename === "string"
+        && typeof metadata.sourceModifiedAt === "string"
+        && Number.isFinite(Date.parse(metadata.sourceModifiedAt))
+        && typeof metadata.ageDays === "number"
+        && Number.isFinite(metadata.ageDays)) {
+        monthlyAllJobsReportHistory.push({
+          filename: metadata.filename,
+          modifiedAt: new Date(metadata.sourceModifiedAt).toISOString(),
+          ageDays: metadata.ageDays,
+          status,
+        });
+      }
     }
-    if (consecutiveSchedulePollFailures > 0 && latestSchedulePoll && latestSuccessfulImportAt && latestSuccessfulImportAt > latestSchedulePoll.createdAt) {
-      consecutiveSchedulePollFailures = 0;
+    const monthlyReportMetadata = monthlyReportRecord?.metadata as Record<string, unknown> | null;
+    const recordedReportStatus = monthlyReportMetadata?.status;
+    const recordedMaxAgeDays = monthlyReportMetadata?.maxAgeDays;
+    const recordedModifiedAt = monthlyReportMetadata?.sourceModifiedAt;
+    const recordedFilename = monthlyReportMetadata?.filename;
+    const monthlyReportObservedAt = monthlyReportMetadata?.observedAt;
+    let monthlyReportStatus: "never" | "missing" | "fresh" | "stale" = "never";
+    let monthlyReportAgeDays: number | null = null;
+    let monthlyReportModifiedAt: string | null = null;
+    let monthlyReportFilename: string | null = null;
+    let monthlyReportMaxAgeDays: number | null = null;
+    let monthlyReportObservedAtIso: string | null = null;
+    if (monthlyReportRecord && typeof recordedMaxAgeDays === "number"
+      && Number.isFinite(recordedMaxAgeDays) && recordedMaxAgeDays >= 0) {
+      monthlyReportMaxAgeDays = recordedMaxAgeDays;
+      monthlyReportObservedAtIso = typeof monthlyReportObservedAt === "string"
+        && Number.isFinite(Date.parse(monthlyReportObservedAt))
+        ? new Date(monthlyReportObservedAt).toISOString()
+        : monthlyReportRecord.createdAt.toISOString();
+      if (recordedReportStatus === "missing") {
+        monthlyReportStatus = "missing";
+      } else if ((recordedReportStatus === "fresh" || recordedReportStatus === "stale")
+        && typeof recordedFilename === "string"
+        && typeof recordedModifiedAt === "string"
+        && Number.isFinite(Date.parse(recordedModifiedAt))) {
+        monthlyReportFilename = recordedFilename;
+        monthlyReportModifiedAt = new Date(recordedModifiedAt).toISOString();
+        const freshness = assessAllJobsReportFreshness(
+          new Date(monthlyReportModifiedAt),
+          now,
+          recordedMaxAgeDays,
+        );
+        monthlyReportAgeDays = freshness.ageDays;
+        monthlyReportStatus = freshness.stale ? "stale" : "fresh";
+      }
     }
-    const previousFeedSizes = scheduleImports.slice(1)
-      .filter(row => row.status === "success" && row.rowsImported != null && row.rowsImported > 0)
+    const monthlyReportCheckRecord = monthlyReportCheckRecords[0];
+    const monthlyReportCheckMetadata = monthlyReportCheckRecord?.metadata as Record<string, unknown> | null;
+    const recordedCheckOutcome = monthlyReportCheckMetadata?.outcome;
+    const monthlyAllJobsReportCheckStatus = recordedCheckOutcome === "success" || recordedCheckOutcome === "failed"
+      ? recordedCheckOutcome
+      : "never";
+    const recordedCheckAt = monthlyReportCheckMetadata?.checkedAt;
+    const monthlyAllJobsReportCheckAt = monthlyReportCheckRecord
+      ? typeof recordedCheckAt === "string" && Number.isFinite(Date.parse(recordedCheckAt))
+        ? new Date(recordedCheckAt).toISOString()
+        : monthlyReportCheckRecord.createdAt.toISOString()
+      : null;
+    const previousFeedSizes = allScheduleImports
+      .filter(row => row.status === "success" && row.rowsImported != null && Number(row.rowsImported) > 0)
+      .filter(row => row !== scheduleHealth.latestSuccessfulImport)
       .slice(0, 5)
       .map(row => Number(row.rowsImported))
       .sort((a, b) => a - b);
@@ -108,14 +380,20 @@ router.get("/summary", async (req, res) => {
         ? (previousFeedSizes[middle - 1]! + previousFeedSizes[middle]!) / 2
         : previousFeedSizes[middle]!;
     const minimumTypicalFeedSize = medianFeedSize === null ? 5 : Math.max(1, medianFeedSize / 2);
-    const scheduleRowsImported = latestScheduleImport?.rowsImported == null ? null : Number(latestScheduleImport.rowsImported);
-    const scheduleImportStatus = !latestScheduleImport
+    const scheduleRowsImported = scheduleHealth.latestSuccessfulImport?.rowsImported == null
+      ? null
+      : Number(scheduleHealth.latestSuccessfulImport.rowsImported);
+    const scheduleImportStatus = !latestScheduleAttempt
       ? "never"
-      : latestScheduleImport.status === "empty" || (latestScheduleImport.status === "success" && scheduleRowsImported === 0)
+      : latestScheduleAttempt.status === "empty" || (
+        latestScheduleAttempt.status === "success"
+        && latestScheduleAttempt.rowsImported != null
+        && Number(latestScheduleAttempt.rowsImported) === 0
+      )
         ? "empty"
-        : latestScheduleImport.status !== "success"
+        : latestScheduleAttempt.status !== "success"
           ? "error"
-          : (scheduleRowsImported ?? 0) < minimumTypicalFeedSize
+          : scheduleRowsImported != null && scheduleRowsImported < minimumTypicalFeedSize
             ? "small"
             : "healthy";
     res.json({
@@ -125,21 +403,40 @@ router.get("/summary", async (req, res) => {
       activeDaysThisMonth: days.size,
       lastSyncedAt: last[0]?.createdAt?.toISOString() ?? null,
       lastSyncStatus: last[0]?.status === "success" ? "ok" : (last[0]?.status ?? "never"),
-      lastSyncError: last[0]?.errorMessage ?? null,
+      lastSyncError: last[0]?.status === "error" || last[0]?.status === "partial"
+        ? "The latest Service Desk integration sync did not complete. Check the connection status and try again."
+        : null,
       outstandingJobsLastUpdatedAt: outstanding?.ingestedAt.toISOString() ?? null,
-      lastScheduleImportAt: latestSuccessfulScheduleImport?.createdAt.toISOString() ?? null,
-      lastScheduleImportRows: latestSuccessfulScheduleImport?.rowsImported == null ? null : Number(latestSuccessfulScheduleImport.rowsImported),
-      lastScheduleImportSource: latestSuccessfulScheduleImport?.source ?? null,
+      lastScheduleImportAt: scheduleHealth.lastSuccessfulImportAt?.toISOString() ?? null,
+      lastScheduleImportRows: scheduleRowsImported,
+      lastScheduleImportSource: scheduleHealth.latestSuccessfulImport?.source ?? null,
       lastScheduleImportStatus: scheduleImportStatus,
-      lastScheduleImportError: latestScheduleImport?.errorMessage ?? null,
-      lastScheduleImportFreshness,
-      lastScheduleImportFreshnessWindowHours: 24,
-      lastSchedulePollAt: latestSchedulePoll?.createdAt.toISOString() ?? null,
-      lastSchedulePollFoundFiles: latestSchedulePoll?.filesFound ?? null,
-      lastSchedulePollProcessedFiles: latestSchedulePoll?.filesProcessed ?? null,
-      lastSchedulePollStatus: !latestSchedulePoll ? "never" : latestSchedulePoll.status === "success" ? "ok" : "error",
-      consecutiveSchedulePollFailures,
-      lastSchedulePollFailureAt: consecutiveSchedulePollFailures > 0 && latestSchedulePoll ? latestSchedulePoll.createdAt.toISOString() : null,
+      lastScheduleImportError: latestScheduleAttempt?.status === "error"
+        ? safeScheduleCsvLogMessage(latestScheduleAttempt.errorMessage, latestScheduleAttempt.metadata)
+        : latestScheduleAttempt?.status === "empty"
+          ? safeScheduleCsvLogMessage(latestScheduleAttempt.errorMessage, latestScheduleAttempt.metadata)
+          : null,
+      lastScheduleImportFreshness: scheduleHealth.freshness,
+      lastScheduleImportFreshnessWindowHours: SERVICE_DESK_SCHEDULE_FRESHNESS_HOURS,
+      lastSchedulePollAt: scheduleHealth.latestPoll
+        ? new Date(scheduleHealth.latestPoll.createdAt).toISOString()
+        : null,
+      lastSchedulePollFoundFiles: scheduleHealth.latestPoll?.filesFound ?? null,
+      lastSchedulePollProcessedFiles: scheduleHealth.latestPoll?.filesProcessed ?? null,
+      lastSchedulePollStatus: !scheduleHealth.latestPoll
+        ? "never"
+        : scheduleHealth.latestPoll.status === "success" ? "ok" : "error",
+      consecutiveSchedulePollFailures: scheduleHealth.consecutivePollFailures,
+      lastSchedulePollFailureAt: scheduleHealth.lastPollFailureAt?.toISOString() ?? null,
+      monthlyAllJobsReportStatus: monthlyReportStatus,
+      monthlyAllJobsReportFilename: monthlyReportFilename,
+      monthlyAllJobsReportModifiedAt: monthlyReportModifiedAt,
+      monthlyAllJobsReportAgeDays: monthlyReportAgeDays,
+      monthlyAllJobsReportMaxAgeDays: monthlyReportMaxAgeDays,
+      monthlyAllJobsReportObservedAt: monthlyReportObservedAtIso,
+      monthlyAllJobsReportCheckStatus,
+      monthlyAllJobsReportCheckAt,
+      monthlyAllJobsReportHistory,
     });
   } catch (error) { req.log.error({ error }, "Service Desk summary failed"); res.status(500).json({ error: "Failed to load Service Desk summary" }); }
 });
@@ -208,7 +505,26 @@ router.get("/map", async (_req, res) => {
 router.get("/ingestion-log", async (req, res) => {
   const limit = Math.min(100, Math.max(1, Number(req.query.limit ?? 20) || 20));
   const rows = await db.select().from(serviceDeskIngestionLog).orderBy(desc(serviceDeskIngestionLog.createdAt)).limit(limit);
-  res.json(rows.map(r => ({ id: r.id, timestamp: r.createdAt.toISOString(), source: r.source, status: r.status, filesFound: r.filesFound, filesProcessed: r.filesProcessed, ticketsImported: r.ticketsImported, errorMessage: r.errorMessage })));
+  res.json(rows.map(r => ({
+    id: r.id,
+    timestamp: r.createdAt.toISOString(),
+    source: r.source,
+    status: r.status,
+    filesFound: r.filesFound,
+    filesProcessed: r.filesProcessed,
+    ticketsImported: r.ticketsImported,
+    errorMessage: r.status === "error" || r.status === "partial"
+      ? r.source === "ftps"
+        ? "Joblogic FTP polling failed. Check the connection settings and retry."
+        : r.source === "csv_upload" && (r.metadata as { kind?: string } | null)?.kind === "outstanding"
+          ? safeScheduleCsvLogMessage(r.errorMessage, r.metadata)
+          : "The import did not complete. Check the source file and try again."
+      : r.status === "empty"
+        ? r.source === "csv_upload" && (r.metadata as { kind?: string } | null)?.kind === "outstanding"
+          ? safeScheduleCsvLogMessage(r.errorMessage, r.metadata)
+          : "No valid active visits were found; the previous schedule was kept."
+        : null,
+  })));
 });
 
 router.get("/dashboard/asset-history", async (req, res) => {
@@ -237,18 +553,97 @@ router.post("/import-sqlite", raw({ type: "application/octet-stream", limit: "20
   }
 });
 
+router.post("/schedule-preview", text({ type: ["text/csv", "text/plain"], limit: "25mb" }), async (req, res) => {
+  const filename = textValue(req.query.filename) ?? "schedule.csv";
+  const body = typeof req.body === "string" ? req.body : "";
+  if (!body.trim()) {
+    res.status(400).json({ error: "The schedule CSV is empty; existing bookings were kept." });
+    return;
+  }
+  if (Buffer.byteLength(body, "utf8") > 25 * 1024 * 1024) {
+    res.status(413).json({ error: "CSV exceeds the 25MB upload limit" });
+    return;
+  }
+  try {
+    const parsed = parseOutstandingScheduleCsvPreview(Buffer.from(body, "utf8"), filename);
+    const currentRows = await db.select({
+      externalId: serviceDeskJobs.externalId,
+      jobRef: serviceDeskJobs.jobRef,
+      jobType: serviceDeskJobs.jobType,
+      assetRef: serviceDeskJobs.assetRef,
+      site: serviceDeskJobs.site,
+      engineer: serviceDeskJobs.engineer,
+      status: serviceDeskJobs.status,
+      scheduledAt: serviceDeskJobs.scheduledAt,
+    }).from(serviceDeskJobs).where(and(isNotNull(serviceDeskJobs.scheduledAt), isNull(serviceDeskJobs.completedAt)));
+    const currentVisits = currentRows.map(row => ({ ...row, scheduledAt: row.scheduledAt! })) as ScheduleVisit[];
+    const changes = previewScheduleChanges(parsed.visits as ScheduleVisit[], currentVisits);
+    res.json({
+      filename,
+      additions: changes.additions.map(visit => ({ ...visit, scheduledAt: visit.scheduledAt.toISOString() })),
+      updates: changes.updates.map(change => ({
+        before: { ...change.before, scheduledAt: change.before.scheduledAt.toISOString() },
+        after: { ...change.after, scheduledAt: change.after.scheduledAt.toISOString() },
+      })),
+      removals: changes.removals.map(visit => ({ ...visit, scheduledAt: visit.scheduledAt.toISOString() })),
+      unchangedCount: changes.unchangedCount,
+      invalidRows: parsed.invalidRows,
+      currentFingerprint: scheduleFingerprint(currentVisits),
+      incomingFingerprint: scheduleFingerprint(parsed.visits as ScheduleVisit[]),
+      canConfirm: parsed.invalidRows.length === 0 && parsed.visits.length > 0,
+    });
+  } catch (error) {
+    req.log.warn({ error }, "Service Desk schedule preview rejected");
+    res.status(400).json({ error: safeScheduleCsvImportErrorMessage(error) });
+  }
+});
+
+router.post("/schedule-confirm", text({ type: ["text/csv", "text/plain"], limit: "25mb" }), async (req, res) => {
+  const filename = textValue(req.query.filename) ?? "schedule.csv";
+  const currentFingerprint = textValue(req.query.currentFingerprint);
+  const incomingFingerprint = textValue(req.query.incomingFingerprint);
+  const body = typeof req.body === "string" ? req.body : "";
+  if (!currentFingerprint || !incomingFingerprint) {
+    res.status(400).json({ error: "A schedule preview is required before confirming this replacement." });
+    return;
+  }
+  if (!body.trim()) {
+    res.status(400).json({ error: "The schedule CSV is empty; existing bookings were kept." });
+    return;
+  }
+  try {
+    const rowsImported = await importOutstandingCsv(
+      Buffer.from(body, "utf8"),
+      filename,
+      new Map(),
+      "csv_upload",
+      { currentFingerprint, incomingFingerprint },
+    );
+    res.json({ filename, kind: "outstanding", rowsImported });
+  } catch (error) {
+    if (error instanceof SchedulePreviewConflictError || error instanceof SchedulePreviewPayloadMismatchError) {
+      res.status(409).json({ error: error.message });
+      return;
+    }
+    req.log.warn({ error }, "Service Desk schedule confirmation rejected");
+    res.status(400).json({ error: safeScheduleCsvImportErrorMessage(error) });
+  }
+});
+
 router.post("/upload-csv", text({ type: ["text/csv", "text/plain"], limit: "25mb" }), async (req, res) => {
   const filename = textValue(req.query.filename) ?? "upload.csv";
   const kind = textValue(req.query.kind) ?? "completed";
   const body = typeof req.body === "string" ? req.body : "";
   if (kind !== "completed" && kind !== "outstanding") { res.status(400).json({ error: "CSV kind must be completed or outstanding" }); return; }
   if (!body.trim()) {
-    if (kind === "outstanding") await logOutstandingImportFailure(filename, "The schedule CSV is empty.", "empty");
-    res.status(400).json({ error: "A non-empty CSV file is required" });
+    const error = kind === "outstanding"
+      ? "The schedule CSV is empty; existing bookings were kept."
+      : "A non-empty CSV file is required";
+    if (kind === "outstanding") await logOutstandingImportFailure(filename, error, "empty");
+    res.status(400).json({ error });
     return;
   }
   if (Buffer.byteLength(body, "utf8") > 25 * 1024 * 1024) { res.status(413).json({ error: "CSV exceeds the 25MB upload limit" }); return; }
-  let scheduleImportHandled = false;
   try {
     const records = parse(body, { columns: (headers: string[]) => headers.map(h => h.trim().toLowerCase().replace(/[\s-]+/g, "_")), skip_empty_lines: true, relax_column_count: false, bom: true, trim: true }) as Record<string, string>[];
     const headers = records.length
@@ -256,19 +651,12 @@ router.post("/upload-csv", text({ type: ["text/csv", "text/plain"], limit: "25mb
       : ((parse(body, { to_line: 1, bom: true, trim: true }) as string[][])[0] ?? [])
         .map(header => header.trim().toLowerCase().replace(/[\s-]+/g, "_"));
     const pick = (names: string[]) => names.find(n => headers.includes(n));
-    const jobColumn = pick(["job_number", "job_ref", "job_id", "reference"]);
-    const completedColumn = pick(["completeddate", "completion_date", "completed_date", "date_completed"]);
     if (kind === "outstanding") {
-      if (!jobColumn && !pick(["id"])) {
-        await logOutstandingImportFailure(filename, "The schedule CSV needs a job ID.");
-        res.status(400).json({ error: "The schedule CSV needs a job ID." });
-        return;
-      }
-      scheduleImportHandled = true;
-      const count = await importOutstandingCsv(Buffer.from(body, "utf8"), filename);
-      res.json({ filename, kind, rowsImported: count });
+      res.status(400).json({ error: "Schedule uploads must be previewed before confirmation." });
       return;
     }
+    const jobColumn = pick(["job_number", "job_ref", "job_id", "reference"]);
+    const completedColumn = pick(["completeddate", "completion_date", "completed_date", "date_completed"]);
     if (!jobColumn || !completedColumn) { res.status(400).json({ error: "Only JobLogic All Jobs CSV exports are supported" }); return; }
     const valid = records.flatMap(record => {
       const completedAt = parseJobLogicDate(textValue(record[completedColumn]));
@@ -300,12 +688,10 @@ router.post("/upload-csv", text({ type: ["text/csv", "text/plain"], limit: "25mb
     res.json({ filename, rowsImported: count });
   } catch (error) {
     req.log.warn({ error }, "Historical Service Desk CSV rejected");
-    const message = error instanceof Error ? error.message : "";
-    if (kind === "outstanding" && !scheduleImportHandled) {
-      const isEmptyFeed = /has no active visits/i.test(message);
-      await logOutstandingImportFailure(filename, message || "The schedule CSV could not be imported.", isEmptyFeed ? "empty" : "error");
-    }
-    res.status(400).json({ error: "CSV could not be imported. Check its JobLogic headers, dates and quoting." });
+    const message = kind === "outstanding"
+      ? safeScheduleCsvImportErrorMessage(error)
+      : "CSV could not be imported. Check its JobLogic headers, dates and quoting.";
+    res.status(400).json({ error: message });
   }
 });
 

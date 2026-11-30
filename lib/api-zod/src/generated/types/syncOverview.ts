@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { RefurbishmentWebsiteGap } from './refurbishmentWebsiteGap';
 import type { SyncRow } from './syncRow';
 import type { SyncSummary } from './syncSummary';
 
@@ -13,6 +14,9 @@ export interface SyncOverview {
   shopName: string;
   shopDomain: string;
   publicationName: string;
+  currencyCode: string;
   summary: SyncSummary;
   rows: SyncRow[];
+  /** Model variants with Refurbishment assets and no visible Shopify listing for the manufacturer, model, size, and fuel combination. */
+  refurbishmentWebsiteGaps: RefurbishmentWebsiteGap[];
 }

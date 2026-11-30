@@ -8,7 +8,9 @@
 
 export interface SyncSummary {
   amtTotal: number;
+  /** Count of Available assets plus Reserved Rational combi ovens and AMT-listed vent models treated as available for Shopify publishing. */
   amtAvailable: number;
+  /** Count of assets whose AMT status is Booked; Booked remains unavailable like Sold. */
   amtBooked: number;
   shopifyProducts: number;
   matched: number;

@@ -21,3 +21,5 @@ export * from "./service-desk";
 export * from "./sales";
 export * from "./clarity";
 export * from "./marketing";
+export * from "./gocardless";
+export * from "./creditsafe";

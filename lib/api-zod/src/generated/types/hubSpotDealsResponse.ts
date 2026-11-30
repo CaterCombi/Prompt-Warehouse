@@ -5,8 +5,8 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { HubSpotDealMatch } from './hubSpotDealMatch';
 
-export interface LowStockRecommendation {
-  assetNumber: string;
-  status: string;
+export interface HubSpotDealsResponse {
+  deals: HubSpotDealMatch[];
 }

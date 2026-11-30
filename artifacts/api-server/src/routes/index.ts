@@ -8,11 +8,15 @@ import serviceDeskRouter from "./serviceDesk";
 import serviceDeskIntegrationsRouter from "./serviceDeskIntegrations";
 import salesRouter from "./sales";
 import engineerReportsRouter from "./engineerReports";
+import accountsRouter from "./accounts";
+import directDebitsRouter from "./directDebits";
 
 const router: IRouter = Router();
 
 router.use(healthRouter);
 router.use(authRouter);
+router.use("/accounts", accountsRouter);
+router.use("/accounts/direct-debits", directDebitsRouter);
 router.use(assetsRouter);
 router.use(syncRouter);
 router.use("/service-desk", serviceDeskRouter);

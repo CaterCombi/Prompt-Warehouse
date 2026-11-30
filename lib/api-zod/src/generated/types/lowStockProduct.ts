@@ -5,16 +5,18 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { LowStockRecommendation } from './lowStockRecommendation';
+import type { LowStockProductDisplaySection } from './lowStockProductDisplaySection';
 
 export interface LowStockProduct {
   key: string;
   brand: string;
   model: string;
   shopifySize: string;
+  /** Dashboard area for the combination; vent products appear in a separate horizontal section below all size columns. */
+  displaySection: LowStockProductDisplaySection;
   amtSize: string;
   fuel: string;
-  availableCount: number;
+  /** Count of matching AMT assets with status Available, Priority, Cleaning, On the Bay, Refurbishment, or Reserved; measures in-building stock, not Shopify availability. */
+  physicalStockCount: number;
   assetNumbers: string[];
-  recommendations: LowStockRecommendation[];
 }

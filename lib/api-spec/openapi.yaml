@@ -16,6 +16,8 @@ tags:
     description: Warehouse asset operations
   - name: sync
     description: AMT and Shopify availability sync
+  - name: accounts
+    description: Protected Accounts Desk company and direct debit operations
 paths:
   /healthz:
     get:
@@ -148,7 +150,7 @@ paths:
     get:
       operationId: getLowStockProducts
       tags: [assets]
-      summary: List Rational product combinations with exactly one available AMT asset
+      summary: List low-stock Rational combi oven and vent product combinations
       security:
         - bearerAuth: []
       responses:
@@ -352,6 +354,64 @@ paths:
       parameters: [{name: filename, in: query, required: true, schema: {type: string}}, {name: kind, in: query, required: false, schema: {type: string, enum: [completed, outstanding], default: completed}}]
       requestBody: {required: true, content: {text/csv: {schema: {type: string}}}}
       responses: {"200": {description: Imported, content: {application/json: {schema: {$ref: "#/components/schemas/ServiceDeskUploadResult"}}}}}
+  /service-desk/cost-estimates:
+    get:
+      operationId: getServiceDeskCostEstimates
+      tags: [service-desk]
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": {description: Job cost estimates, content: {application/json: {schema: {type: array, items: {$ref: "#/components/schemas/ServiceDeskCostEstimate"}}}}}
+  /service-desk/cost-estimates/upload:
+    post:
+      operationId: uploadServiceDeskCostReport
+      tags: [service-desk]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - {name: filename, in: query, required: true, schema: {type: string}}
+        - {name: kind, in: query, required: true, schema: {type: string, enum: [all_in_job, engineer_cost]}}
+      requestBody: {required: true, content: {text/csv: {schema: {type: string}}}}
+      responses:
+        "200": {description: Cost report imported, content: {application/json: {schema: {$ref: "#/components/schemas/ServiceDeskCostImportResult"}}}}
+        "400": {description: Invalid report, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+  /service-desk/cost-estimates/{jobRef}:
+    put:
+      operationId: updateServiceDeskManualCosts
+      tags: [service-desk]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - {name: jobRef, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ServiceDeskManualCostsInput"}
+      responses:
+        "200": {description: Manual job costs saved, content: {application/json: {schema: {$ref: "#/components/schemas/ServiceDeskCostEstimate"}}}}
+        "400": {description: Invalid manual costs, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+  /service-desk/schedule-preview:
+    post:
+      operationId: previewServiceDeskSchedule
+      tags: [service-desk]
+      security: [{ bearerAuth: [] }]
+      parameters: [{name: filename, in: query, required: true, schema: {type: string}}]
+      requestBody: {required: true, content: {text/csv: {schema: {type: string}}}}
+      responses:
+        "200": {description: Schedule changes and invalid rows, content: {application/json: {schema: {$ref: "#/components/schemas/ServiceDeskSchedulePreview"}}}}
+        "400": {description: CSV cannot be previewed, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+  /service-desk/schedule-confirm:
+    post:
+      operationId: confirmServiceDeskSchedule
+      tags: [service-desk]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - {name: filename, in: query, required: true, schema: {type: string}}
+        - {name: currentFingerprint, in: query, required: true, schema: {type: string}}
+        - {name: incomingFingerprint, in: query, required: true, schema: {type: string}}
+      requestBody: {required: true, content: {text/csv: {schema: {type: string}}}}
+      responses:
+        "200": {description: Schedule replaced, content: {application/json: {schema: {$ref: "#/components/schemas/ServiceDeskUploadResult"}}}}
+        "400": {description: Invalid or incomplete preview, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "409": {description: Schedule changed since preview, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
   /service-desk/import-sqlite:
     post:
       operationId: importServiceDeskSqlite
@@ -386,6 +446,64 @@ paths:
       security: [{ bearerAuth: [] }]
       responses: {"200": {description: HubSpot properties, content: {application/json: {schema: {type: object, additionalProperties: true}}}}}
 
+  /engineer-reports/assets/{assetNumber}:
+    get:
+      operationId: getEngineerReportAssetRecords
+      tags: [engineer-reports]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: assetNumber
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        "200":
+          description: Refurbishment records and report warnings for an asset
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/EngineerReportAssetSearchResult"}
+        "404":
+          description: No refurbishment record exists for the asset
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "502":
+          description: SharePoint could not be read
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+  /engineer-reports/generate:
+    post:
+      operationId: generateEngineerReport
+      tags: [engineer-reports]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/EngineerReportGenerateRequest"}
+      responses:
+        "200":
+          description: Generated PDF returned for client-side download
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/EngineerReportGenerateResult"}
+        "400":
+          description: Invalid report request
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "404":
+          description: The selected source record no longer exists
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "502":
+          description: Report PDF could not be generated
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+
   /marketing/overview:
     get:
       operationId: getMarketingOverview
@@ -400,7 +518,7 @@ paths:
           required: false
           schema:
             type: string
-            enum: [7d, 30d, 90d]
+            enum: [7d, 30d, 60d, 90d]
             default: 30d
         - name: period
           in: query
@@ -416,6 +534,13 @@ paths:
           schema:
             type: string
             pattern: '^\d{4}-(0[1-9]|1[0-2])$'
+        - name: fresh
+          in: query
+          required: false
+          description: Bypass the short-lived marketing source cache and read connected sources again.
+          schema:
+            type: boolean
+            default: false
       responses:
         "200":
           description: Marketing overview
@@ -467,6 +592,832 @@ paths:
                 $ref: "#/components/schemas/MarketingRecommendation"
         "404":
           description: Recommendation not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /accounts/companies/search:
+    post:
+      operationId: searchAccountsCompany
+      tags: [accounts]
+      summary: Search Creditsafe for a UK company by name or number
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompanySearchInput"
+      responses:
+        "200":
+          description: Creditsafe company matches
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CompanySearchResult"
+        "400":
+          description: Invalid company name or number
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Accounts access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: Creditsafe request failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Creditsafe is not configured
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /accounts/companies/report:
+    post:
+      operationId: requestAccountsCompanyReport
+      tags: [accounts]
+      summary: Retrieve Creditsafe report details for a selected company
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompanyReportInput"
+      responses:
+        "200":
+          description: Creditsafe report summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CompanyReportSummary"
+        "403":
+          description: Accounts access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: Creditsafe report unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Creditsafe is not configured
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Creditsafe report is not available online
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /accounts/credit-checks/run:
+    post:
+      operationId: runAccountsCreditCheck
+      tags: [accounts]
+      summary: Run and save a Creditsafe credit check
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreditCheckRunInput"
+      responses:
+        "200":
+          description: Match selection or saved credit decision
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditCheckRunResponse"
+        "400":
+          description: Invalid check input or selected company
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Accounts access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: Creditsafe request failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Creditsafe is not configured
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /accounts/credit-checks:
+    get:
+      operationId: getAccountsCreditChecks
+      tags: [accounts]
+      summary: List saved Creditsafe checks
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: search
+          in: query
+          required: false
+          schema: {type: string, maxLength: 200}
+      responses:
+        "200":
+          description: Saved Creditsafe checks
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditCheckListResponse"
+        "403":
+          description: Accounts access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /accounts/credit-checks/{checkId}/recheck:
+    post:
+      operationId: recheckAccountsCreditCheck
+      tags: [accounts]
+      summary: Create a new check from a saved company
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: checkId
+          in: path
+          required: true
+          schema: {type: integer, minimum: 1}
+      responses:
+        "200":
+          description: New check created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditCheckRunResponse"
+        "404":
+          description: Saved check not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: Creditsafe request failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /accounts/credit-checks/{checkId}/override:
+    post:
+      operationId: overrideAccountsCreditCheck
+      tags: [accounts]
+      summary: Record an administrator override for a referral
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: checkId
+          in: path
+          required: true
+          schema: {type: integer, minimum: 1}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreditCheckOverrideInput"
+      responses:
+        "200":
+          description: Saved override
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditCheckRecord"
+        "400":
+          description: Invalid override
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Administrator access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Saved check not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /accounts/credit-checks/settings:
+    get:
+      operationId: getAccountsCreditCheckSettings
+      tags: [accounts]
+      summary: Get Creditsafe decision rules
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Current decision rules
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditCheckSettings"
+        "403":
+          description: Administrator access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      operationId: updateAccountsCreditCheckSettings
+      tags: [accounts]
+      summary: Update Creditsafe decision rules
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreditCheckSettingsUpdate"
+      responses:
+        "200":
+          description: Updated decision rules
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditCheckSettings"
+        "400":
+          description: Invalid decision rules
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Administrator access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /accounts/hubspot/deals:
+    get:
+      operationId: searchAccountsHubSpotDeals
+      tags: [accounts]
+      summary: Search HubSpot deals by name
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema: {type: string, minLength: 2, maxLength: 120}
+      responses:
+        "200":
+          description: Matching HubSpot deals
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HubSpotDealsResponse"
+        "403":
+          description: Accounts access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: HubSpot request failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /accounts/hubspot/owners:
+    get:
+      operationId: getAccountsHubSpotOwners
+      tags: [accounts]
+      summary: List active HubSpot owners for credit referrals
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Active HubSpot owners
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HubSpotOwnersResponse"
+        "403":
+          description: Accounts access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: HubSpot request failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /accounts/companies-house/search:
+    post:
+      operationId: searchCompaniesHouse
+      tags: [accounts]
+      summary: Search Companies House by company name or number
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompaniesHouseSearchInput"
+      responses:
+        "200":
+          description: Companies House matches
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CompaniesHouseSearchResponse"
+        "400":
+          description: Invalid search
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Accounts access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Companies House rate limit reached
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Companies House is not configured
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /accounts/companies-house/company/{companyNumber}:
+    get:
+      operationId: getCompaniesHouseCompany
+      tags: [accounts]
+      summary: Get a Companies House company profile and public filings
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: companyNumber
+          in: path
+          required: true
+          schema: {type: string, minLength: 1, maxLength: 10}
+      responses:
+        "200":
+          description: Company profile and public records
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CompaniesHouseCompany"
+        "400":
+          description: Invalid company number
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Accounts access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Company not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Companies House rate limit reached
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Companies House is not configured
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /accounts/direct-debits/overview:
+    get:
+      operationId: getDirectDebitsOverview
+      tags: [accounts]
+      summary: Get Direct Debits dashboard summaries
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Direct Debits overview
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectDebitsOverview"
+        "403":
+          description: Accounts access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /accounts/direct-debits/alerts:
+    get:
+      operationId: getDirectDebitsAlerts
+      tags: [accounts]
+      summary: List Direct Debits alerts
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: severity
+          in: query
+          required: false
+          schema: {type: string, enum: [red, amber, green]}
+        - name: acknowledged
+          in: query
+          required: false
+          schema: {type: boolean}
+      responses:
+        "200":
+          description: Alerts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectDebitsAlertsResponse"
+        "403":
+          description: Accounts access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /accounts/direct-debits/alerts/{alertId}/acknowledge:
+    post:
+      operationId: acknowledgeDirectDebitsAlert
+      tags: [accounts]
+      summary: Acknowledge an alert
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: alertId
+          in: path
+          required: true
+          schema: {type: integer, minimum: 1}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DirectDebitsAcknowledgeInput"
+      responses:
+        "200":
+          description: Acknowledged alert
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectDebitsAlert"
+        "403":
+          description: Accounts access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Alert not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /accounts/direct-debits/mandates:
+    get:
+      operationId: getDirectDebitsMandates
+      tags: [accounts]
+      summary: List mandates
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: search
+          in: query
+          required: false
+          schema: {type: string, maxLength: 120}
+        - name: status
+          in: query
+          required: false
+          schema: {type: string, maxLength: 40}
+      responses:
+        "200":
+          description: Mandates
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectDebitsMandatesResponse"
+        "403":
+          description: Accounts access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /accounts/direct-debits/customers:
+    get:
+      operationId: getDirectDebitsCustomers
+      tags: [accounts]
+      summary: List GoCardless customers and CRM matches
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: search
+          in: query
+          required: false
+          schema: {type: string, maxLength: 120}
+      responses:
+        "200":
+          description: GoCardless customers
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  customers:
+                    type: array
+                    items: {$ref: "#/components/schemas/DirectDebitsCustomer"}
+                required: [customers]
+        "403":
+          description: Accounts access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /accounts/direct-debits/customers/{customerId}/hubspot-company:
+    put:
+      operationId: updateDirectDebitsCustomerCompany
+      tags: [accounts]
+      summary: Set or clear a customer's HubSpot company match
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: customerId
+          in: path
+          required: true
+          schema: {type: string, minLength: 1, maxLength: 120}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DirectDebitsCustomerCompanyInput"
+      responses:
+        "200":
+          description: Updated customer mapping
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectDebitsCustomer"
+        "403":
+          description: Accounts access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Customer not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /accounts/direct-debits/hubspot/companies:
+    get:
+      operationId: searchDirectDebitsHubspotCompanies
+      tags: [accounts]
+      summary: Search HubSpot companies for a manual match
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema: {type: string, minLength: 2, maxLength: 120}
+      responses:
+        "200":
+          description: HubSpot company matches
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  companies:
+                    type: array
+                    items: {$ref: "#/components/schemas/DirectDebitsHubspotCompany"}
+                required: [companies]
+        "403":
+          description: Accounts access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /accounts/direct-debits/payments:
+    get:
+      operationId: getDirectDebitsPayments
+      tags: [accounts]
+      summary: List payment records
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema: {type: string, maxLength: 40}
+        - name: search
+          in: query
+          required: false
+          schema: {type: string, maxLength: 120}
+      responses:
+        "200":
+          description: Payments
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectDebitsPaymentsResponse"
+        "403":
+          description: Accounts access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /accounts/direct-debits/timeline:
+    get:
+      operationId: getDirectDebitsTimeline
+      tags: [accounts]
+      summary: Get a customer's Direct Debits timeline
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: customerId
+          in: query
+          required: true
+          schema: {type: string, minLength: 1, maxLength: 120}
+      responses:
+        "200":
+          description: Customer timeline
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectDebitsTimelineResponse"
+        "403":
+          description: Accounts access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /accounts/direct-debits/settings:
+    get:
+      operationId: getDirectDebitsSettings
+      tags: [accounts]
+      summary: Get Direct Debits integration settings
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Integration settings and sync health
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectDebitsSettings"
+        "403":
+          description: Administrator access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      operationId: updateDirectDebitsSettings
+      tags: [accounts]
+      summary: Update optional HubSpot alert task settings
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DirectDebitsSettingsUpdate"
+      responses:
+        "200":
+          description: Updated settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectDebitsSettings"
+        "403":
+          description: Administrator access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /accounts/direct-debits/settings/owners:
+    get:
+      operationId: getDirectDebitsOwners
+      tags: [accounts]
+      summary: List HubSpot owners for alert tasks
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: HubSpot owners
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  owners:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DirectDebitsOwner"
+                required: [owners]
+        "403":
+          description: Administrator access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /accounts/direct-debits/import:
+    post:
+      operationId: startDirectDebitsImport
+      tags: [accounts]
+      summary: Start the initial GoCardless import
+      security:
+        - bearerAuth: []
+      responses:
+        "202":
+          description: Import queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectDebitsJobStatus"
+        "403":
+          description: Administrator access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: GoCardless is not configured
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /accounts/direct-debits/catch-up:
+    post:
+      operationId: startDirectDebitsCatchup
+      tags: [accounts]
+      summary: Start an incremental GoCardless catch-up
+      security:
+        - bearerAuth: []
+      responses:
+        "202":
+          description: Catch-up queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectDebitsJobStatus"
+        "403":
+          description: Administrator access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: GoCardless is not configured
           content:
             application/json:
               schema:
@@ -958,6 +1909,9 @@ components:
           enum: [sample, connected, needs_connection]
         lastSynced:
           type: string
+        dataThrough:
+          type: string
+          description: Latest date included in the source's reporting window, when known.
       required: [name, label, status, lastSynced]
     MarketingRecommendation:
       type: object
@@ -1054,7 +2008,7 @@ components:
     ServiceDeskSummary:
       type: object
       additionalProperties: true
-      required: [openTicketsNow, ticketsThisMonth, jobsThisMonth, activeDaysThisMonth, lastSyncedAt, lastSyncStatus, lastSyncError, outstandingJobsLastUpdatedAt, lastScheduleImportAt, lastScheduleImportRows, lastScheduleImportStatus, lastScheduleImportError]
+      required: [openTicketsNow, ticketsThisMonth, jobsThisMonth, activeDaysThisMonth, lastSyncedAt, lastSyncStatus, lastSyncError, outstandingJobsLastUpdatedAt, lastScheduleImportAt, lastScheduleImportRows, lastScheduleImportStatus, lastScheduleImportError, lastScheduleImportFreshness, lastScheduleImportFreshnessWindowHours, lastSchedulePollAt, lastSchedulePollStatus, consecutiveSchedulePollFailures, lastSchedulePollFailureAt, monthlyAllJobsReportStatus, monthlyAllJobsReportFilename, monthlyAllJobsReportModifiedAt, monthlyAllJobsReportAgeDays, monthlyAllJobsReportMaxAgeDays, monthlyAllJobsReportObservedAt, monthlyAllJobsReportCheckStatus, monthlyAllJobsReportCheckAt, monthlyAllJobsReportHistory]
       properties:
         openTicketsNow: {type: integer}
         ticketsThisMonth: {type: integer}
@@ -1070,6 +2024,44 @@ components:
           type: string
           enum: [never, healthy, small, empty, error]
         lastScheduleImportError: {type: [string, "null"]}
+        lastScheduleImportFreshness:
+          type: string
+          description: Freshness of the most recent successful schedule snapshot, based on a 24-hour window.
+          enum: [never, fresh, stale]
+        lastScheduleImportFreshnessWindowHours: {type: integer}
+        lastSchedulePollAt: {type: [string, "null"], format: date-time}
+        lastSchedulePollStatus:
+          type: string
+          enum: [never, ok, error]
+        consecutiveSchedulePollFailures: {type: integer}
+        lastSchedulePollFailureAt: {type: [string, "null"], format: date-time}
+        monthlyAllJobsReportStatus:
+          type: string
+          description: Freshness of the latest observed monthly Joblogic All Jobs export.
+          enum: [never, missing, fresh, stale]
+        monthlyAllJobsReportFilename: {type: [string, "null"]}
+        monthlyAllJobsReportModifiedAt: {type: [string, "null"], format: date-time}
+        monthlyAllJobsReportAgeDays: {type: [number, "null"]}
+        monthlyAllJobsReportMaxAgeDays: {type: [number, "null"]}
+        monthlyAllJobsReportObservedAt: {type: [string, "null"], format: date-time}
+        monthlyAllJobsReportCheckStatus:
+          type: string
+          description: Outcome of the latest scheduled monthly Joblogic All Jobs source check.
+          enum: [never, success, failed]
+        monthlyAllJobsReportCheckAt: {type: [string, "null"], format: date-time}
+        monthlyAllJobsReportHistory:
+          type: array
+          items: {$ref: "#/components/schemas/MonthlyAllJobsReportHistoryEntry"}
+    MonthlyAllJobsReportHistoryEntry:
+      type: object
+      required: [filename, modifiedAt, ageDays, status]
+      properties:
+        filename: {type: [string, "null"]}
+        modifiedAt: {type: [string, "null"], format: date-time}
+        ageDays: {type: [number, "null"]}
+        status:
+          type: string
+          enum: [missing, fresh, stale]
     ServiceDeskTrends:
       type: object
       required: [daily, monthly, period]
@@ -1136,12 +2128,172 @@ components:
         site: {type: [string, "null"]}
         engineer: {type: [string, "null"]}
         completionDate: {type: string}
+    EngineerReportAssetSearchResult:
+      type: object
+      required: [assetNumber, records]
+      properties:
+        assetNumber: {type: string}
+        records:
+          type: array
+          items: {$ref: "#/components/schemas/EngineerReportServiceRecord"}
+    EngineerReportAssetDetails:
+      type: object
+      required: [manufacturer, model, powerSource, size]
+      properties:
+        manufacturer: {type: [string, "null"]}
+        model: {type: [string, "null"]}
+        powerSource: {type: [string, "null"]}
+        size: {type: [string, "null"]}
+    EngineerReportServiceRecord:
+      type: object
+      required: [recordId, serviceDate, engineer, serialNumber, operatingHours, make, model, fuelType, assetDetails, parts, checks, warnings]
+      properties:
+        recordId: {type: string}
+        serviceDate: {type: [string, "null"], format: date}
+        engineer: {type: [string, "null"]}
+        serialNumber: {type: [string, "null"]}
+        operatingHours: {type: [string, "null"]}
+        make: {type: [string, "null"]}
+        model: {type: [string, "null"]}
+        fuelType: {type: [string, "null"]}
+        assetDetails: {$ref: "#/components/schemas/EngineerReportAssetDetails"}
+        parts:
+          type: array
+          items: {$ref: "#/components/schemas/EngineerReportPart"}
+        checks:
+          type: array
+          items: {$ref: "#/components/schemas/EngineerReportChecklistCheck"}
+        warnings:
+          type: array
+          items: {type: string}
+    EngineerReportPart:
+      type: object
+      required: [description, partNumber, quantity, matchedChecks, matched]
+      properties:
+        description: {type: string}
+        partNumber: {type: [string, "null"]}
+        quantity: {type: integer}
+        matchedChecks:
+          type: array
+          items: {type: integer}
+        matched: {type: boolean}
+    EngineerReportChecklistCheck:
+      type: object
+      required: [number, category, label, pass, fail, notApplicable, notes]
+      properties:
+        number: {type: integer}
+        category: {type: string}
+        label: {type: string}
+        pass: {type: boolean}
+        fail: {type: boolean}
+        notApplicable: {type: boolean}
+        notes: {type: string}
+    EngineerReportGenerateRequest:
+      type: object
+      required: [assetNumber, recordId]
+      properties:
+        assetNumber: {type: string}
+        recordId: {type: string}
+    EngineerReportGenerateResult:
+      type: object
+      required: [reportNumber, fileName, generatedAt, generatedBy, warnings, pdfBase64]
+      properties:
+        reportNumber: {type: string}
+        fileName: {type: string}
+        generatedAt: {type: string, format: date-time}
+        generatedBy: {type: string}
+        warnings:
+          type: array
+          items: {type: string}
+        pdfBase64: {type: string}
     ServiceDeskUploadResult:
       type: object
       required: [filename, rowsImported]
       properties:
         filename: {type: string}
         rowsImported: {type: integer}
+        kind: {type: string}
+    ServiceDeskCostComponents:
+      type: object
+      additionalProperties: true
+    ServiceDeskCostEstimate:
+      type: object
+      required: [jobRef, site, postcode, jobStatus, completedAt, reportedTotalCost, reportedComponents, manualComponents, manualNote, importedAt, updatedAt]
+      properties:
+        jobRef: {type: string}
+        site: {type: ["string", "null"]}
+        postcode: {type: ["string", "null"]}
+        jobStatus: {type: ["string", "null"]}
+        completedAt: {type: ["string", "null"], format: date-time}
+        reportedTotalCost: {type: ["number", "null"]}
+        reportedComponents: {$ref: "#/components/schemas/ServiceDeskCostComponents"}
+        manualComponents: {$ref: "#/components/schemas/ServiceDeskCostComponents"}
+        manualNote: {type: ["string", "null"]}
+        importedAt: {type: ["string", "null"], format: date-time}
+        updatedAt: {type: string, format: date-time}
+    ServiceDeskCostImportResult:
+      type: object
+      required: [filename, kind, rowsImported, jobsMatched]
+      properties:
+        filename: {type: string}
+        kind: {type: string, enum: [all_in_job, engineer_cost]}
+        rowsImported: {type: integer}
+        jobsMatched: {type: integer}
+    ServiceDeskManualCostsInput:
+      type: object
+      required: [components, note]
+      properties:
+        components: {$ref: "#/components/schemas/ServiceDeskCostComponents"}
+        note: {type: ["string", "null"], maxLength: 500}
+    ServiceDeskScheduleVisit:
+      type: object
+      required: [externalId, jobRef, jobType, assetRef, site, engineer, status, scheduledAt]
+      properties:
+        externalId: {type: string}
+        jobRef: {type: [string, "null"]}
+        jobType: {type: [string, "null"]}
+        assetRef: {type: [string, "null"]}
+        site: {type: [string, "null"]}
+        engineer: {type: [string, "null"]}
+        status: {type: [string, "null"]}
+        scheduledAt: {type: string, format: date-time}
+    ServiceDeskScheduleVisitUpdate:
+      type: object
+      required: [before, after]
+      properties:
+        before: {$ref: "#/components/schemas/ServiceDeskScheduleVisit"}
+        after: {$ref: "#/components/schemas/ServiceDeskScheduleVisit"}
+    ServiceDeskScheduleInvalidRow:
+      type: object
+      required: [csvRowNumber, jobRef, scheduledValue, issues]
+      properties:
+        csvRowNumber: {type: integer}
+        jobRef: {type: [string, "null"]}
+        scheduledValue: {type: [string, "null"]}
+        issues:
+          type: array
+          items: {type: string, enum: [missing_job_id, invalid_schedule_date]}
+    ServiceDeskSchedulePreview:
+      type: object
+      required: [filename, additions, updates, removals, unchangedCount, invalidRows, currentFingerprint, incomingFingerprint, canConfirm]
+      properties:
+        filename: {type: string}
+        additions:
+          type: array
+          items: {$ref: "#/components/schemas/ServiceDeskScheduleVisit"}
+        updates:
+          type: array
+          items: {$ref: "#/components/schemas/ServiceDeskScheduleVisitUpdate"}
+        removals:
+          type: array
+          items: {$ref: "#/components/schemas/ServiceDeskScheduleVisit"}
+        unchangedCount: {type: integer}
+        invalidRows:
+          type: array
+          items: {$ref: "#/components/schemas/ServiceDeskScheduleInvalidRow"}
+        currentFingerprint: {type: string}
+        incomingFingerprint: {type: string}
+        canConfirm: {type: boolean}
     ServiceDeskSourceResult:
       type: object
       required: [success, count, error]
@@ -1196,10 +2348,16 @@ components:
           type: string
         displayName:
           type: string
+        isAdmin:
+          type: boolean
+        accountsAccess:
+          type: boolean
       required:
         - id
         - username
         - displayName
+        - isAdmin
+        - accountsAccess
 
     Asset:
       type: object
@@ -1296,8 +2454,10 @@ components:
           type: integer
         amtAvailable:
           type: integer
+          description: Count of Available assets plus Reserved Rational combi ovens and AMT-listed vent models treated as available for Shopify publishing.
         amtBooked:
           type: integer
+          description: Count of assets whose AMT status is Booked; Booked remains unavailable like Sold.
         shopifyProducts:
           type: integer
         matched:
@@ -1347,6 +2507,14 @@ components:
           type: ["string", "null"]
         shopifyPublished:
           type: ["boolean", "null"]
+        shopifyWebsiteVisible:
+          type: ["boolean", "null"]
+        amtSalePrice:
+          type: ["number", "null"]
+        shopifyPrice:
+          type: ["number", "null"]
+        priceMismatch:
+          type: ["boolean", "null"]
         action:
           type: string
           enum: [ready, unpublish, publish, missing_in_shopify, missing_in_amt]
@@ -1363,6 +2531,10 @@ components:
         - shopifyProductTitle
         - shopifyProductStatus
         - shopifyPublished
+        - shopifyWebsiteVisible
+        - amtSalePrice
+        - shopifyPrice
+        - priceMismatch
         - action
         - reason
 
@@ -1376,6 +2548,8 @@ components:
         shopDomain:
           type: string
         publicationName:
+          type: string
+        currencyCode:
           type: string
         summary:
           $ref: "#/components/schemas/SyncSummary"
@@ -1393,6 +2567,7 @@ components:
         - shopName
         - shopDomain
         - publicationName
+        - currencyCode
         - summary
         - rows
         - refurbishmentWebsiteGaps
@@ -1438,6 +2613,12 @@ components:
           type: string
         shopifySize:
           type: string
+        displaySection:
+          type: string
+          enum:
+            - size
+            - vents
+          description: Dashboard area for the combination; vent products appear in a separate horizontal section below all size columns.
         amtSize:
           type: string
         fuel:
@@ -1454,6 +2635,7 @@ components:
         - brand
         - model
         - shopifySize
+        - displaySection
         - amtSize
         - fuel
         - physicalStockCount
@@ -1489,6 +2671,547 @@ components:
         - checkedAt
         - summary
         - actions
+
+    CompanySearchInput:
+      type: object
+      properties:
+        query:
+          type: string
+          minLength: 1
+          maxLength: 200
+      required: [query]
+
+    CompanySearchMatch:
+      type: object
+      properties:
+        connectId: {type: string}
+        companyNumber: {type: ["string", "null"]}
+        name: {type: string}
+        status: {type: ["string", "null"]}
+        address: {type: ["string", "null"]}
+      required: [connectId, companyNumber, name, status, address]
+
+    CompanySearchResult:
+      type: object
+      properties:
+        searchType:
+          type: string
+          enum: [name, number]
+        normalizedQuery: {type: string}
+        environment:
+          type: string
+          enum: [sandbox, production]
+        matches:
+          type: array
+          items: {$ref: "#/components/schemas/CompanySearchMatch"}
+      required: [searchType, normalizedQuery, environment, matches]
+
+    CompanyReportInput:
+      type: object
+      properties:
+        connectId:
+          type: string
+          minLength: 1
+          maxLength: 200
+      required: [connectId]
+
+    CompanyReportDirector:
+      type: object
+      properties:
+        name: {type: string}
+        role: {type: ["string", "null"]}
+        appointedOn: {type: ["string", "null"]}
+        resignedOn: {type: ["string", "null"]}
+      required: [name, role, appointedOn, resignedOn]
+
+    CompanyReportSummary:
+      type: object
+      properties:
+        connectId: {type: string}
+        companyName: {type: ["string", "null"]}
+        companyNumber: {type: ["string", "null"]}
+        companyStatus: {type: ["string", "null"]}
+        creditScore: {type: ["number", "null"]}
+        ratingBand: {type: ["string", "null"]}
+        ratingDescription: {type: ["string", "null"]}
+        creditLimit: {type: ["number", "null"]}
+        incorporationDate: {type: ["string", "null"]}
+        yearsTrading: {type: ["number", "null"]}
+        latestAccountsDate: {type: ["string", "null"]}
+        ccjCount12m: {type: ["integer", "null"]}
+        ccjValue12m: {type: ["number", "null"]}
+        directors:
+          type: array
+          items: {$ref: "#/components/schemas/CompanyReportDirector"}
+        environment:
+          type: string
+          enum: [sandbox, production]
+        checkedAt: {type: string}
+      required:
+        - connectId
+        - companyName
+        - companyNumber
+        - companyStatus
+        - creditScore
+        - ratingBand
+        - ratingDescription
+        - creditLimit
+        - incorporationDate
+        - yearsTrading
+        - latestAccountsDate
+        - ccjCount12m
+        - ccjValue12m
+        - directors
+        - environment
+        - checkedAt
+
+    CreditCheckDecision:
+      type: string
+      enum: [APPROVE, REFER, DECLINE]
+
+    CreditCheckOverrideDecision:
+      type: string
+      enum: [APPROVE, DECLINE]
+
+    CreditCheckRunInput:
+      type: object
+      properties:
+        query: {type: string, minLength: 1, maxLength: 200}
+        connectId: {type: string, minLength: 1, maxLength: 200}
+        monthlyRental: {type: number, minimum: 0}
+        hubSpotDealId: {type: string, minLength: 1, maxLength: 100}
+        unresolvedMatch: {type: boolean}
+      required: [query]
+
+    CreditCheckRecord:
+      type: object
+      properties:
+        id: {type: integer}
+        createdAt: {type: string}
+        checkedBy: {type: string}
+        searchQuery: {type: string}
+        companyNumber: {type: ["string", "null"]}
+        connectId: {type: ["string", "null"]}
+        companyName: {type: ["string", "null"]}
+        companyStatus: {type: ["string", "null"]}
+        creditScore: {type: ["number", "null"]}
+        ratingBand: {type: ["string", "null"]}
+        creditLimit: {type: ["number", "null"]}
+        yearsTrading: {type: ["number", "null"]}
+        ccjCount12m: {type: ["integer", "null"]}
+        ccjValue12m: {type: ["number", "null"]}
+        monthlyRental: {type: ["number", "null"]}
+        decision: {$ref: "#/components/schemas/CreditCheckDecision"}
+        effectiveDecision: {$ref: "#/components/schemas/CreditCheckDecision"}
+        reasons: {type: array, items: {type: string}}
+        overrideDecision: {anyOf: [{$ref: "#/components/schemas/CreditCheckOverrideDecision"}, {type: "null"}]}
+        overrideBy: {type: ["string", "null"]}
+        overrideNote: {type: ["string", "null"]}
+        hubspotCompanyId: {type: ["string", "null"]}
+        hubspotDealId: {type: ["string", "null"]}
+        hubspotSyncStatus: {type: string, enum: [not_requested, succeeded, failed]}
+        hubspotSyncError: {type: ["string", "null"]}
+        environment: {type: string, enum: [sandbox, production]}
+        isStale: {type: boolean}
+      required: [id, createdAt, checkedBy, searchQuery, companyNumber, connectId, companyName, companyStatus, creditScore, ratingBand, creditLimit, yearsTrading, ccjCount12m, ccjValue12m, monthlyRental, decision, effectiveDecision, reasons, overrideDecision, overrideBy, overrideNote, hubspotCompanyId, hubspotDealId, hubspotSyncStatus, hubspotSyncError, environment, isStale]
+
+    CreditCheckRunResponse:
+      type: object
+      properties:
+        matches:
+          type: array
+          items: {$ref: "#/components/schemas/CompanySearchMatch"}
+        selectionRequired: {type: boolean}
+        check:
+          anyOf:
+            - {$ref: "#/components/schemas/CreditCheckRecord"}
+            - {type: "null"}
+        hubspotWarning: {type: ["string", "null"]}
+      required: [matches, selectionRequired, check, hubspotWarning]
+
+    CreditCheckListResponse:
+      type: object
+      properties:
+        checks:
+          type: array
+          items: {$ref: "#/components/schemas/CreditCheckRecord"}
+      required: [checks]
+
+    CreditCheckSettings:
+      type: object
+      properties:
+        approveMinScore: {type: integer}
+        declineBelowScore: {type: integer}
+        minYearsTradingForApprove: {type: number}
+        ccjLookbackMonths: {type: integer}
+        creditLimitMonthsOfRental: {type: integer}
+        recheckAfterDays: {type: integer}
+        referralOwnerId: {type: ["string", "null"]}
+        updatedBy: {type: ["string", "null"]}
+        updatedAt: {type: ["string", "null"]}
+      required: [approveMinScore, declineBelowScore, minYearsTradingForApprove, ccjLookbackMonths, creditLimitMonthsOfRental, recheckAfterDays, referralOwnerId, updatedBy, updatedAt]
+
+    CreditCheckSettingsUpdate:
+      type: object
+      properties:
+        approveMinScore: {type: integer, minimum: 0, maximum: 100}
+        declineBelowScore: {type: integer, minimum: 0, maximum: 100}
+        minYearsTradingForApprove: {type: number, minimum: 0, maximum: 100}
+        ccjLookbackMonths: {type: integer, minimum: 1, maximum: 120}
+        creditLimitMonthsOfRental: {type: integer, minimum: 1, maximum: 60}
+        recheckAfterDays: {type: integer, minimum: 1, maximum: 3650}
+        referralOwnerId: {type: ["string", "null"], maxLength: 100}
+
+    CreditCheckOverrideInput:
+      type: object
+      properties:
+        decision: {$ref: "#/components/schemas/CreditCheckOverrideDecision"}
+        note: {type: string, minLength: 1, maxLength: 1000}
+      required: [decision, note]
+
+    HubSpotDealMatch:
+      type: object
+      properties:
+        id: {type: string}
+        name: {type: string}
+        companyId: {type: ["string", "null"]}
+        companyName: {type: ["string", "null"]}
+      required: [id, name, companyId, companyName]
+
+    HubSpotDealsResponse:
+      type: object
+      properties:
+        deals:
+          type: array
+          items: {$ref: "#/components/schemas/HubSpotDealMatch"}
+      required: [deals]
+
+    HubSpotOwner:
+      type: object
+      properties:
+        id: {type: string}
+        name: {type: string}
+        email: {type: ["string", "null"]}
+      required: [id, name, email]
+
+    HubSpotOwnersResponse:
+      type: object
+      properties:
+        owners:
+          type: array
+          items: {$ref: "#/components/schemas/HubSpotOwner"}
+      required: [owners]
+
+    CompaniesHouseSearchInput:
+      type: object
+      properties:
+        query: {type: string, minLength: 2, maxLength: 120}
+      required: [query]
+
+    CompaniesHouseSearchMatch:
+      type: object
+      properties:
+        companyNumber: {type: string}
+        companyName: {type: string}
+        companyStatus: {type: [string, "null"]}
+        companyType: {type: [string, "null"]}
+        incorporatedOn: {type: [string, "null"]}
+        address: {type: [string, "null"]}
+      required: [companyNumber, companyName, companyStatus, companyType, incorporatedOn, address]
+
+    CompaniesHouseSearchResponse:
+      type: object
+      properties:
+        matches:
+          type: array
+          items: {$ref: "#/components/schemas/CompaniesHouseSearchMatch"}
+      required: [matches]
+
+    CompaniesHouseFiling:
+      type: object
+      properties:
+        category: {type: string}
+        date: {type: string}
+        description: {type: string}
+        type: {type: [string, "null"]}
+        actionDate: {type: [string, "null"]}
+      required: [category, date, description, type, actionDate]
+
+    CompaniesHouseOfficer:
+      type: object
+      properties:
+        name: {type: string}
+        role: {type: string}
+        appointedOn: {type: [string, "null"]}
+        resignedOn: {type: [string, "null"]}
+        nationality: {type: [string, "null"]}
+        occupation: {type: [string, "null"]}
+      required: [name, role, appointedOn, resignedOn, nationality, occupation]
+
+    CompaniesHouseCompany:
+      type: object
+      properties:
+        companyNumber: {type: string}
+        companyName: {type: string}
+        companyStatus: {type: [string, "null"]}
+        statusDetail: {type: [string, "null"]}
+        companyType: {type: [string, "null"]}
+        incorporatedOn: {type: [string, "null"]}
+        jurisdiction: {type: [string, "null"]}
+        registeredOfficeAddress:
+          type: array
+          items: {type: string}
+        sicCodes:
+          type: array
+          items: {type: string}
+        accounts:
+          type: object
+          properties:
+            lastMadeUpTo: {type: [string, "null"]}
+            nextDue: {type: [string, "null"]}
+            nextMadeUpTo: {type: [string, "null"]}
+            overdue: {type: boolean}
+            accountingReferenceDate: {type: [string, "null"]}
+          required: [lastMadeUpTo, nextDue, nextMadeUpTo, overdue, accountingReferenceDate]
+        confirmationStatement:
+          type: object
+          properties:
+            lastMadeUpTo: {type: [string, "null"]}
+            nextDue: {type: [string, "null"]}
+            overdue: {type: boolean}
+          required: [lastMadeUpTo, nextDue, overdue]
+        hasCharges: {type: boolean}
+        hasInsolvencyHistory: {type: boolean}
+        officers:
+          type: array
+          items: {$ref: "#/components/schemas/CompaniesHouseOfficer"}
+        filings:
+          type: array
+          items: {$ref: "#/components/schemas/CompaniesHouseFiling"}
+        source: {type: string, const: Companies House}
+        checkedAt: {type: string, format: date-time}
+      required:
+        - companyNumber
+        - companyName
+        - companyStatus
+        - statusDetail
+        - companyType
+        - incorporatedOn
+        - jurisdiction
+        - registeredOfficeAddress
+        - sicCodes
+        - accounts
+        - confirmationStatement
+        - hasCharges
+        - hasInsolvencyHistory
+        - officers
+        - filings
+        - source
+        - checkedAt
+
+    DirectDebitsAlert:
+      type: object
+      properties:
+        id: {type: integer}
+        eventId: {type: string}
+        severity: {type: string, enum: [red, amber, green]}
+        title: {type: string}
+        message: {type: string}
+        customerId: {type: [string, "null"]}
+        customerName: {type: [string, "null"]}
+        hubspotCompanyId: {type: [string, "null"]}
+        createdAt: {type: string, format: date-time}
+        acknowledgedBy: {type: [string, "null"]}
+        acknowledgedAt: {type: [string, "null"], format: date-time}
+        acknowledgementNote: {type: [string, "null"]}
+      required: [id, eventId, severity, title, message, customerId, customerName, hubspotCompanyId, createdAt, acknowledgedBy, acknowledgedAt, acknowledgementNote]
+
+    DirectDebitsAcknowledgeInput:
+      type: object
+      properties:
+        note: {type: [string, "null"], maxLength: 500}
+
+    DirectDebitsMandate:
+      type: object
+      properties:
+        id: {type: string}
+        customerId: {type: [string, "null"]}
+        customerName: {type: [string, "null"]}
+        email: {type: [string, "null"]}
+        hubspotCompanyId: {type: [string, "null"]}
+        hubspotCompanyName: {type: [string, "null"]}
+        status: {type: [string, "null"]}
+        scheme: {type: [string, "null"]}
+        reference: {type: [string, "null"]}
+        nextPossibleChargeDate: {type: [string, "null"]}
+        subscriptionAmountPence: {type: [integer, "null"]}
+        subscriptionCurrency: {type: [string, "null"]}
+        intervalUnit: {type: [string, "null"]}
+        lastPaymentStatus: {type: [string, "null"]}
+        createdAt: {type: [string, "null"], format: date-time}
+      required: [id, customerId, customerName, email, hubspotCompanyId, hubspotCompanyName, status, scheme, reference, nextPossibleChargeDate, subscriptionAmountPence, subscriptionCurrency, intervalUnit, lastPaymentStatus, createdAt]
+
+    DirectDebitsCustomer:
+      type: object
+      properties:
+        id: {type: string}
+        name: {type: string}
+        email: {type: [string, "null"]}
+        hubspotCompanyId: {type: [string, "null"]}
+        hubspotCompanyName: {type: [string, "null"]}
+        matchMethod: {type: string, enum: [none, email, exact_name, manual]}
+      required: [id, name, email, hubspotCompanyId, hubspotCompanyName, matchMethod]
+
+    DirectDebitsCustomerCompanyInput:
+      type: object
+      properties:
+        companyId: {type: [string, "null"], maxLength: 120}
+      required: [companyId]
+
+    DirectDebitsHubspotCompany:
+      type: object
+      properties:
+        id: {type: string}
+        name: {type: string}
+        domain: {type: [string, "null"]}
+      required: [id, name, domain]
+
+    DirectDebitsPayment:
+      type: object
+      properties:
+        id: {type: string}
+        customerId: {type: [string, "null"]}
+        customerName: {type: [string, "null"]}
+        email: {type: [string, "null"]}
+        mandateId: {type: [string, "null"]}
+        subscriptionId: {type: [string, "null"]}
+        amountPence: {type: integer}
+        currency: {type: string}
+        chargeDate: {type: [string, "null"]}
+        status: {type: string}
+        description: {type: [string, "null"]}
+        failureCause: {type: [string, "null"]}
+        failureDescription: {type: [string, "null"]}
+        willAttemptRetry: {type: [boolean, "null"]}
+        retryCount: {type: integer}
+        laterPaymentSucceeded: {type: boolean}
+        updatedAt: {type: string, format: date-time}
+      required: [id, customerId, customerName, email, mandateId, subscriptionId, amountPence, currency, chargeDate, status, description, failureCause, failureDescription, willAttemptRetry, retryCount, laterPaymentSucceeded, updatedAt]
+
+    DirectDebitsEvent:
+      type: object
+      properties:
+        id: {type: string}
+        resourceType: {type: [string, "null"]}
+        action: {type: [string, "null"]}
+        detailsCause: {type: [string, "null"]}
+        detailsDescription: {type: [string, "null"]}
+        createdAt: {type: [string, "null"], format: date-time}
+        receivedAt: {type: string, format: date-time}
+        originMismatch: {type: boolean}
+      required: [id, resourceType, action, detailsCause, detailsDescription, createdAt, receivedAt, originMismatch]
+
+    DirectDebitsOverview:
+      type: object
+      properties:
+        configured: {type: boolean}
+        environment: {type: string, enum: [sandbox, live]}
+        activeMandates: {type: integer}
+        pendingMandates: {type: integer}
+        failedPayments: {type: integer}
+        failedPaymentsAmountPence: {type: integer}
+        cancelledMandatesLast30Days: {type: integer}
+        dueNextSevenDaysPence: {type: integer}
+        openAlerts: {type: integer}
+        lastImportAt: {type: [string, "null"], format: date-time}
+        lastCatchupAt: {type: [string, "null"], format: date-time}
+        webhookHealthy: {type: boolean}
+        webhookHealthStatus: {type: string, enum: [healthy, warning, error]}
+        lastWebhookReceivedAt: {type: [string, "null"], format: date-time}
+        lastCatchupStatus: {type: string}
+        alerts:
+          type: array
+          items: {$ref: "#/components/schemas/DirectDebitsAlert"}
+        mandates:
+          type: array
+          items: {$ref: "#/components/schemas/DirectDebitsMandate"}
+        failedPaymentsList:
+          type: array
+          items: {$ref: "#/components/schemas/DirectDebitsPayment"}
+      required: [configured, environment, activeMandates, pendingMandates, failedPayments, failedPaymentsAmountPence, cancelledMandatesLast30Days, dueNextSevenDaysPence, openAlerts, lastImportAt, lastCatchupAt, webhookHealthy, webhookHealthStatus, lastWebhookReceivedAt, lastCatchupStatus, alerts, mandates, failedPaymentsList]
+
+    DirectDebitsAlertsResponse:
+      type: object
+      properties:
+        alerts:
+          type: array
+          items: {$ref: "#/components/schemas/DirectDebitsAlert"}
+      required: [alerts]
+
+    DirectDebitsMandatesResponse:
+      type: object
+      properties:
+        mandates:
+          type: array
+          items: {$ref: "#/components/schemas/DirectDebitsMandate"}
+      required: [mandates]
+
+    DirectDebitsPaymentsResponse:
+      type: object
+      properties:
+        payments:
+          type: array
+          items: {$ref: "#/components/schemas/DirectDebitsPayment"}
+      required: [payments]
+
+    DirectDebitsTimelineResponse:
+      type: object
+      properties:
+        events:
+          type: array
+          items: {$ref: "#/components/schemas/DirectDebitsEvent"}
+      required: [events]
+
+    DirectDebitsSettings:
+      type: object
+      properties:
+        configured: {type: boolean}
+        environment: {type: string, enum: [sandbox, live]}
+        webhookSecretConfigured: {type: boolean}
+        webhookUrl: {type: [string, "null"]}
+        createHubspotTasks: {type: boolean}
+        alertOwnerId: {type: [string, "null"]}
+        lastImportStartedAt: {type: [string, "null"], format: date-time}
+        lastImportFinishedAt: {type: [string, "null"], format: date-time}
+        lastImportStatus: {type: string}
+        lastImportError: {type: [string, "null"]}
+        lastCatchupStartedAt: {type: [string, "null"], format: date-time}
+        lastCatchupFinishedAt: {type: [string, "null"], format: date-time}
+        lastCatchupStatus: {type: string}
+        lastCatchupError: {type: [string, "null"]}
+        lastWebhookReceivedAt: {type: [string, "null"], format: date-time}
+      required: [configured, environment, webhookSecretConfigured, webhookUrl, createHubspotTasks, alertOwnerId, lastImportStartedAt, lastImportFinishedAt, lastImportStatus, lastImportError, lastCatchupStartedAt, lastCatchupFinishedAt, lastCatchupStatus, lastCatchupError, lastWebhookReceivedAt]
+
+    DirectDebitsSettingsUpdate:
+      type: object
+      properties:
+        createHubspotTasks: {type: boolean}
+        alertOwnerId: {type: [string, "null"], maxLength: 120}
+
+    DirectDebitsOwner:
+      type: object
+      properties:
+        id: {type: string}
+        name: {type: string}
+        email: {type: [string, "null"]}
+      required: [id, name, email]
+
+    DirectDebitsJobStatus:
+      type: object
+      properties:
+        status: {type: string, enum: [running, succeeded, failed]}
+        message: {type: string}
+      required: [status, message]
 
     ErrorResponse:
       type: object

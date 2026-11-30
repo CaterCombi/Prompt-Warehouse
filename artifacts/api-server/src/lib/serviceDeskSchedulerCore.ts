@@ -2,6 +2,12 @@ export const DEFAULT_FTP_POLL_INTERVAL_MINUTES = 15;
 const MAX_FTP_POLL_INTERVAL_MINUTES = 24 * 60;
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * 60 * 1000;
+export const DAILY_FTP_REFRESH_TIME_ZONE = "Europe/London";
+export const DAILY_FTP_REFRESH_HOUR = 9;
+export const DAILY_FTP_REFRESH_MINUTE = 15;
+export const DAILY_RENTAL_REMINDER_TIME_ZONE = "Europe/London";
+export const DAILY_RENTAL_REMINDER_HOUR = 10;
+export const DAILY_RENTAL_REMINDER_MINUTE = 0;
 
 type ZonedDateParts = {
   year: number;
@@ -70,11 +76,11 @@ export function nextDailyRunAt(
   minute: number,
 ): Date {
   if (!Number.isFinite(now.getTime())) {
-    throw new Error("Daily refresh requires a valid current time");
+    throw new Error("Daily FTP refresh requires a valid current time");
   }
   if (!Number.isInteger(hour) || hour < 0 || hour > 23
     || !Number.isInteger(minute) || minute < 0 || minute > 59) {
-    throw new Error("Daily refresh time must use a valid hour and minute");
+    throw new Error("Daily FTP refresh time must use a valid hour and minute");
   }
 
   const localNow = getZonedDateParts(now, timeZone);
@@ -87,9 +93,7 @@ export function nextDailyRunAt(
     timeZone,
   );
   if (target.getTime() <= now.getTime()) {
-    const tomorrow = new Date(
-      Date.UTC(localNow.year, localNow.month - 1, localNow.day) + DAY_MS,
-    );
+    const tomorrow = new Date(Date.UTC(localNow.year, localNow.month - 1, localNow.day) + DAY_MS);
     target = resolveZonedTime(
       tomorrow.getUTCFullYear(),
       tomorrow.getUTCMonth() + 1,
@@ -100,31 +104,6 @@ export function nextDailyRunAt(
     );
   }
   return target;
-}
-
-export function startDailyPolling(
-  run: () => Promise<unknown>,
-  timeZone: string,
-  hour: number,
-  minute: number,
-  onError: (error: unknown) => void,
-  scheduleTimeout: typeof setTimeout = setTimeout,
-  getNow: () => Date = () => new Date(),
-): ReturnType<typeof setTimeout> {
-  const scheduleNext = (): ReturnType<typeof setTimeout> => {
-    const now = getNow();
-    const nextRunAt = nextDailyRunAt(now, timeZone, hour, minute);
-    const timer = scheduleTimeout(() => {
-      void Promise.resolve()
-        .then(run)
-        .catch(onError)
-        .finally(scheduleNext);
-    }, Math.max(1, nextRunAt.getTime() - now.getTime()));
-    timer.unref?.();
-    return timer;
-  };
-
-  return scheduleNext();
 }
 
 export function resolveFtpPollIntervalMs(configuredValue: string | undefined): number {
@@ -153,15 +132,52 @@ export function startFtpPolling(
     throw new Error("FTP polling interval must be a positive integer number of milliseconds");
   }
 
-  const timer = scheduleInterval(() => {
+  let inFlight = false;
+  const runWithoutOverlap = async () => {
+    if (inFlight) return;
+    inFlight = true;
     try {
-      void Promise.resolve(run()).catch(onError);
+      await run();
     } catch (error) {
       onError(error);
+    } finally {
+      inFlight = false;
     }
+  };
+
+  const timer = scheduleInterval(() => {
+    void runWithoutOverlap();
   }, intervalMs);
   timer.unref?.();
+  void runWithoutOverlap();
   return timer;
+}
+
+export function startDailyPolling(
+  run: () => Promise<unknown>,
+  timeZone: string,
+  hour: number,
+  minute: number,
+  onError: (error: unknown) => void,
+  scheduleTimeout: typeof setTimeout = setTimeout,
+  getNow: () => Date = () => new Date(),
+): ReturnType<typeof setTimeout> {
+  const scheduleNext = (): ReturnType<typeof setTimeout> => {
+    const now = getNow();
+    const nextRunAt = nextDailyRunAt(now, timeZone, hour, minute);
+    const timer = scheduleTimeout(() => {
+      void Promise.resolve()
+        .then(run)
+        .catch(onError)
+        .finally(() => {
+          scheduleNext();
+        });
+    }, Math.max(1, nextRunAt.getTime() - now.getTime()));
+    timer.unref?.();
+    return timer;
+  };
+
+  return scheduleNext();
 }
 
 export function createNonOverlappingRunner() {

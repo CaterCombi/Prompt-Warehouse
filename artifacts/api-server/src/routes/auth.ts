@@ -22,7 +22,7 @@ router.post("/auth/login", (req, res) => {
 });
 
 router.get("/auth/me", requireAuth, (req, res) => {
-  const user = (req as typeof req & { user: { id: string; username: string; displayName: string } }).user;
+  const user = (req as typeof req & { user: { id: string; username: string; displayName: string; isAdmin: boolean; accountsAccess: boolean } }).user;
   res.json(user);
 });
 

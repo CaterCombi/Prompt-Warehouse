@@ -23,22 +23,70 @@ import type {
   Asset,
   AssetInput,
   AssetStats,
+  CompaniesHouseCompany,
+  CompaniesHouseSearchInput,
+  CompaniesHouseSearchResponse,
+  CompanyReportInput,
+  CompanyReportSummary,
+  CompanySearchInput,
+  CompanySearchResult,
+  ConfirmServiceDeskScheduleParams,
+  CreditCheckListResponse,
+  CreditCheckOverrideInput,
+  CreditCheckRecord,
+  CreditCheckRunInput,
+  CreditCheckRunResponse,
+  CreditCheckSettings,
+  CreditCheckSettingsUpdate,
+  DirectDebitsAcknowledgeInput,
+  DirectDebitsAlert,
+  DirectDebitsAlertsResponse,
+  DirectDebitsCustomer,
+  DirectDebitsCustomerCompanyInput,
+  DirectDebitsJobStatus,
+  DirectDebitsMandatesResponse,
+  DirectDebitsOverview,
+  DirectDebitsPaymentsResponse,
+  DirectDebitsSettings,
+  DirectDebitsSettingsUpdate,
+  DirectDebitsTimelineResponse,
+  EngineerReportAssetSearchResult,
+  EngineerReportGenerateRequest,
+  EngineerReportGenerateResult,
   ErrorResponse,
+  GetAccountsCreditChecksParams,
   GetAssetsParams,
+  GetDirectDebitsAlertsParams,
+  GetDirectDebitsCustomers200,
+  GetDirectDebitsCustomersParams,
+  GetDirectDebitsMandatesParams,
+  GetDirectDebitsOwners200,
+  GetDirectDebitsPaymentsParams,
+  GetDirectDebitsTimelineParams,
   GetMarketingOverviewParams,
   GetServiceDeskAssetHistoryParams,
   GetServiceDeskHubSpotProperties200,
   HealthStatus,
+  HubSpotDealsResponse,
+  HubSpotOwnersResponse,
   LoginRequest,
   LoginResponse,
   LowStockProduct,
   MarketingOverview,
   MarketingRecommendation,
+  PreviewServiceDeskScheduleParams,
   RecommendationUpdate,
+  SearchAccountsHubSpotDealsParams,
+  SearchDirectDebitsHubspotCompanies200,
+  SearchDirectDebitsHubspotCompaniesParams,
   ServiceDeskAssetHistory,
+  ServiceDeskCostEstimate,
+  ServiceDeskCostImportResult,
   ServiceDeskIngestionLog,
   ServiceDeskLegacyImportResult,
+  ServiceDeskManualCostsInput,
   ServiceDeskRentalPin,
+  ServiceDeskSchedulePreview,
   ServiceDeskSummary,
   ServiceDeskSyncResult,
   ServiceDeskTopAsset,
@@ -47,6 +95,7 @@ import type {
   ServiceDeskUploadResult,
   SyncOverview,
   SyncRunResult,
+  UploadServiceDeskCostReportParams,
   UploadServiceDeskCsvParams,
   User
 } from './api.schemas';
@@ -452,7 +501,7 @@ export const getGetLowStockProductsUrl = () => {
 }
 
 /**
- * @summary List Rational product combinations with exactly one available AMT asset
+ * @summary List low-stock Rational combi oven and vent product combinations
  */
 export const getLowStockProducts = async ( options?: RequestInit): Promise<LowStockProduct[]> => {
 
@@ -499,7 +548,7 @@ export type GetLowStockProductsQueryError = ErrorType<ErrorResponse>
 
 
 /**
- * @summary List Rational product combinations with exactly one available AMT asset
+ * @summary List low-stock Rational combi oven and vent product combinations
  */
 
 export function useGetLowStockProducts<TData = Awaited<ReturnType<typeof getLowStockProducts>>, TError = ErrorType<ErrorResponse>>(
@@ -1541,6 +1590,362 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getUploadServiceDeskCsvMutationOptions(options));
     }
 
+export const getGetServiceDeskCostEstimatesUrl = () => {
+
+
+
+
+  return `/api/service-desk/cost-estimates`
+}
+
+export const getServiceDeskCostEstimates = async ( options?: RequestInit): Promise<ServiceDeskCostEstimate[]> => {
+
+  return customFetch<ServiceDeskCostEstimate[]>(getGetServiceDeskCostEstimatesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetServiceDeskCostEstimatesQueryKey = () => {
+    return [
+    `/api/service-desk/cost-estimates`
+    ] as const;
+    }
+
+
+export const getGetServiceDeskCostEstimatesQueryOptions = <TData = Awaited<ReturnType<typeof getServiceDeskCostEstimates>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getServiceDeskCostEstimates>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetServiceDeskCostEstimatesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getServiceDeskCostEstimates>>> = ({ signal }) => getServiceDeskCostEstimates({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getServiceDeskCostEstimates>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetServiceDeskCostEstimatesQueryResult = NonNullable<Awaited<ReturnType<typeof getServiceDeskCostEstimates>>>
+export type GetServiceDeskCostEstimatesQueryError = ErrorType<unknown>
+
+
+
+export function useGetServiceDeskCostEstimates<TData = Awaited<ReturnType<typeof getServiceDeskCostEstimates>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getServiceDeskCostEstimates>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetServiceDeskCostEstimatesQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getUploadServiceDeskCostReportUrl = (params: UploadServiceDeskCostReportParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/service-desk/cost-estimates/upload?${stringifiedParams}` : `/api/service-desk/cost-estimates/upload`
+}
+
+export const uploadServiceDeskCostReport = async (uploadServiceDeskCostReportBody: string,
+    params: UploadServiceDeskCostReportParams, options?: RequestInit): Promise<ServiceDeskCostImportResult> => {
+
+  return customFetch<ServiceDeskCostImportResult>(getUploadServiceDeskCostReportUrl(params),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'text/csv', ...options?.headers },
+    body: JSON.stringify(
+      uploadServiceDeskCostReportBody,)
+  }
+);}
+
+
+
+
+export const getUploadServiceDeskCostReportMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uploadServiceDeskCostReport>>, TError,{data: BodyType<string>;params: UploadServiceDeskCostReportParams}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof uploadServiceDeskCostReport>>, TError,{data: BodyType<string>;params: UploadServiceDeskCostReportParams}, TContext> => {
+
+const mutationKey = ['uploadServiceDeskCostReport'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof uploadServiceDeskCostReport>>, {data: BodyType<string>;params: UploadServiceDeskCostReportParams}> = (props) => {
+          const {data,params} = props ?? {};
+
+          return  uploadServiceDeskCostReport(data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UploadServiceDeskCostReportMutationResult = NonNullable<Awaited<ReturnType<typeof uploadServiceDeskCostReport>>>
+    export type UploadServiceDeskCostReportMutationBody = BodyType<string>
+    export type UploadServiceDeskCostReportMutationError = ErrorType<ErrorResponse>
+
+    export const useUploadServiceDeskCostReport = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uploadServiceDeskCostReport>>, TError,{data: BodyType<string>;params: UploadServiceDeskCostReportParams}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof uploadServiceDeskCostReport>>,
+        TError,
+        {data: BodyType<string>;params: UploadServiceDeskCostReportParams},
+        TContext
+      > => {
+      return useMutation(getUploadServiceDeskCostReportMutationOptions(options));
+    }
+
+export const getUpdateServiceDeskManualCostsUrl = (jobRef: string,) => {
+
+
+
+
+  return `/api/service-desk/cost-estimates/${jobRef}`
+}
+
+export const updateServiceDeskManualCosts = async (jobRef: string,
+    serviceDeskManualCostsInput: ServiceDeskManualCostsInput, options?: RequestInit): Promise<ServiceDeskCostEstimate> => {
+
+  return customFetch<ServiceDeskCostEstimate>(getUpdateServiceDeskManualCostsUrl(jobRef),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      serviceDeskManualCostsInput,)
+  }
+);}
+
+
+
+
+export const getUpdateServiceDeskManualCostsMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateServiceDeskManualCosts>>, TError,{jobRef: string;data: BodyType<ServiceDeskManualCostsInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateServiceDeskManualCosts>>, TError,{jobRef: string;data: BodyType<ServiceDeskManualCostsInput>}, TContext> => {
+
+const mutationKey = ['updateServiceDeskManualCosts'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateServiceDeskManualCosts>>, {jobRef: string;data: BodyType<ServiceDeskManualCostsInput>}> = (props) => {
+          const {jobRef,data} = props ?? {};
+
+          return  updateServiceDeskManualCosts(jobRef,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateServiceDeskManualCostsMutationResult = NonNullable<Awaited<ReturnType<typeof updateServiceDeskManualCosts>>>
+    export type UpdateServiceDeskManualCostsMutationBody = BodyType<ServiceDeskManualCostsInput>
+    export type UpdateServiceDeskManualCostsMutationError = ErrorType<ErrorResponse>
+
+    export const useUpdateServiceDeskManualCosts = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateServiceDeskManualCosts>>, TError,{jobRef: string;data: BodyType<ServiceDeskManualCostsInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateServiceDeskManualCosts>>,
+        TError,
+        {jobRef: string;data: BodyType<ServiceDeskManualCostsInput>},
+        TContext
+      > => {
+      return useMutation(getUpdateServiceDeskManualCostsMutationOptions(options));
+    }
+
+export const getPreviewServiceDeskScheduleUrl = (params: PreviewServiceDeskScheduleParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/service-desk/schedule-preview?${stringifiedParams}` : `/api/service-desk/schedule-preview`
+}
+
+export const previewServiceDeskSchedule = async (previewServiceDeskScheduleBody: string,
+    params: PreviewServiceDeskScheduleParams, options?: RequestInit): Promise<ServiceDeskSchedulePreview> => {
+
+  return customFetch<ServiceDeskSchedulePreview>(getPreviewServiceDeskScheduleUrl(params),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'text/csv', ...options?.headers },
+    body: JSON.stringify(
+      previewServiceDeskScheduleBody,)
+  }
+);}
+
+
+
+
+export const getPreviewServiceDeskScheduleMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewServiceDeskSchedule>>, TError,{data: BodyType<string>;params: PreviewServiceDeskScheduleParams}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof previewServiceDeskSchedule>>, TError,{data: BodyType<string>;params: PreviewServiceDeskScheduleParams}, TContext> => {
+
+const mutationKey = ['previewServiceDeskSchedule'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof previewServiceDeskSchedule>>, {data: BodyType<string>;params: PreviewServiceDeskScheduleParams}> = (props) => {
+          const {data,params} = props ?? {};
+
+          return  previewServiceDeskSchedule(data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PreviewServiceDeskScheduleMutationResult = NonNullable<Awaited<ReturnType<typeof previewServiceDeskSchedule>>>
+    export type PreviewServiceDeskScheduleMutationBody = BodyType<string>
+    export type PreviewServiceDeskScheduleMutationError = ErrorType<ErrorResponse>
+
+    export const usePreviewServiceDeskSchedule = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewServiceDeskSchedule>>, TError,{data: BodyType<string>;params: PreviewServiceDeskScheduleParams}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof previewServiceDeskSchedule>>,
+        TError,
+        {data: BodyType<string>;params: PreviewServiceDeskScheduleParams},
+        TContext
+      > => {
+      return useMutation(getPreviewServiceDeskScheduleMutationOptions(options));
+    }
+
+export const getConfirmServiceDeskScheduleUrl = (params: ConfirmServiceDeskScheduleParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/service-desk/schedule-confirm?${stringifiedParams}` : `/api/service-desk/schedule-confirm`
+}
+
+export const confirmServiceDeskSchedule = async (confirmServiceDeskScheduleBody: string,
+    params: ConfirmServiceDeskScheduleParams, options?: RequestInit): Promise<ServiceDeskUploadResult> => {
+
+  return customFetch<ServiceDeskUploadResult>(getConfirmServiceDeskScheduleUrl(params),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'text/csv', ...options?.headers },
+    body: JSON.stringify(
+      confirmServiceDeskScheduleBody,)
+  }
+);}
+
+
+
+
+export const getConfirmServiceDeskScheduleMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmServiceDeskSchedule>>, TError,{data: BodyType<string>;params: ConfirmServiceDeskScheduleParams}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof confirmServiceDeskSchedule>>, TError,{data: BodyType<string>;params: ConfirmServiceDeskScheduleParams}, TContext> => {
+
+const mutationKey = ['confirmServiceDeskSchedule'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof confirmServiceDeskSchedule>>, {data: BodyType<string>;params: ConfirmServiceDeskScheduleParams}> = (props) => {
+          const {data,params} = props ?? {};
+
+          return  confirmServiceDeskSchedule(data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ConfirmServiceDeskScheduleMutationResult = NonNullable<Awaited<ReturnType<typeof confirmServiceDeskSchedule>>>
+    export type ConfirmServiceDeskScheduleMutationBody = BodyType<string>
+    export type ConfirmServiceDeskScheduleMutationError = ErrorType<ErrorResponse>
+
+    export const useConfirmServiceDeskSchedule = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmServiceDeskSchedule>>, TError,{data: BodyType<string>;params: ConfirmServiceDeskScheduleParams}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof confirmServiceDeskSchedule>>,
+        TError,
+        {data: BodyType<string>;params: ConfirmServiceDeskScheduleParams},
+        TContext
+      > => {
+      return useMutation(getConfirmServiceDeskScheduleMutationOptions(options));
+    }
+
 export const getImportServiceDeskSqliteUrl = () => {
 
 
@@ -1740,6 +2145,142 @@ export function useGetServiceDeskHubSpotProperties<TData = Awaited<ReturnType<ty
 
 
 
+
+export const getGetEngineerReportAssetRecordsUrl = (assetNumber: string,) => {
+
+
+
+
+  return `/api/engineer-reports/assets/${assetNumber}`
+}
+
+export const getEngineerReportAssetRecords = async (assetNumber: string, options?: RequestInit): Promise<EngineerReportAssetSearchResult> => {
+
+  return customFetch<EngineerReportAssetSearchResult>(getGetEngineerReportAssetRecordsUrl(assetNumber),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetEngineerReportAssetRecordsQueryKey = (assetNumber: string,) => {
+    return [
+    `/api/engineer-reports/assets/${assetNumber}`
+    ] as const;
+    }
+
+
+export const getGetEngineerReportAssetRecordsQueryOptions = <TData = Awaited<ReturnType<typeof getEngineerReportAssetRecords>>, TError = ErrorType<ErrorResponse>>(assetNumber: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getEngineerReportAssetRecords>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetEngineerReportAssetRecordsQueryKey(assetNumber);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getEngineerReportAssetRecords>>> = ({ signal }) => getEngineerReportAssetRecords(assetNumber, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: !!(assetNumber), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getEngineerReportAssetRecords>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetEngineerReportAssetRecordsQueryResult = NonNullable<Awaited<ReturnType<typeof getEngineerReportAssetRecords>>>
+export type GetEngineerReportAssetRecordsQueryError = ErrorType<ErrorResponse>
+
+
+
+export function useGetEngineerReportAssetRecords<TData = Awaited<ReturnType<typeof getEngineerReportAssetRecords>>, TError = ErrorType<ErrorResponse>>(
+ assetNumber: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getEngineerReportAssetRecords>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetEngineerReportAssetRecordsQueryOptions(assetNumber,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getGenerateEngineerReportUrl = () => {
+
+
+
+
+  return `/api/engineer-reports/generate`
+}
+
+export const generateEngineerReport = async (engineerReportGenerateRequest: EngineerReportGenerateRequest, options?: RequestInit): Promise<EngineerReportGenerateResult> => {
+
+  return customFetch<EngineerReportGenerateResult>(getGenerateEngineerReportUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      engineerReportGenerateRequest,)
+  }
+);}
+
+
+
+
+export const getGenerateEngineerReportMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateEngineerReport>>, TError,{data: BodyType<EngineerReportGenerateRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof generateEngineerReport>>, TError,{data: BodyType<EngineerReportGenerateRequest>}, TContext> => {
+
+const mutationKey = ['generateEngineerReport'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof generateEngineerReport>>, {data: BodyType<EngineerReportGenerateRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  generateEngineerReport(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type GenerateEngineerReportMutationResult = NonNullable<Awaited<ReturnType<typeof generateEngineerReport>>>
+    export type GenerateEngineerReportMutationBody = BodyType<EngineerReportGenerateRequest>
+    export type GenerateEngineerReportMutationError = ErrorType<ErrorResponse>
+
+    export const useGenerateEngineerReport = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateEngineerReport>>, TError,{data: BodyType<EngineerReportGenerateRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof generateEngineerReport>>,
+        TError,
+        {data: BodyType<EngineerReportGenerateRequest>},
+        TContext
+      > => {
+      return useMutation(getGenerateEngineerReportMutationOptions(options));
+    }
 
 export const getGetMarketingOverviewUrl = (params?: GetMarketingOverviewParams,) => {
   const normalizedParams = new URLSearchParams();
@@ -1973,5 +2514,1991 @@ export const useUpdateMarketingRecommendation = <TError = ErrorType<ErrorRespons
         TContext
       > => {
       return useMutation(getUpdateMarketingRecommendationMutationOptions(options));
+    }
+
+export const getSearchAccountsCompanyUrl = () => {
+
+
+
+
+  return `/api/accounts/companies/search`
+}
+
+/**
+ * @summary Search Creditsafe for a UK company by name or number
+ */
+export const searchAccountsCompany = async (companySearchInput: CompanySearchInput, options?: RequestInit): Promise<CompanySearchResult> => {
+
+  return customFetch<CompanySearchResult>(getSearchAccountsCompanyUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      companySearchInput,)
+  }
+);}
+
+
+
+
+export const getSearchAccountsCompanyMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof searchAccountsCompany>>, TError,{data: BodyType<CompanySearchInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof searchAccountsCompany>>, TError,{data: BodyType<CompanySearchInput>}, TContext> => {
+
+const mutationKey = ['searchAccountsCompany'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof searchAccountsCompany>>, {data: BodyType<CompanySearchInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  searchAccountsCompany(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SearchAccountsCompanyMutationResult = NonNullable<Awaited<ReturnType<typeof searchAccountsCompany>>>
+    export type SearchAccountsCompanyMutationBody = BodyType<CompanySearchInput>
+    export type SearchAccountsCompanyMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Search Creditsafe for a UK company by name or number
+ */
+export const useSearchAccountsCompany = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof searchAccountsCompany>>, TError,{data: BodyType<CompanySearchInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof searchAccountsCompany>>,
+        TError,
+        {data: BodyType<CompanySearchInput>},
+        TContext
+      > => {
+      return useMutation(getSearchAccountsCompanyMutationOptions(options));
+    }
+
+export const getRequestAccountsCompanyReportUrl = () => {
+
+
+
+
+  return `/api/accounts/companies/report`
+}
+
+/**
+ * @summary Retrieve Creditsafe report details for a selected company
+ */
+export const requestAccountsCompanyReport = async (companyReportInput: CompanyReportInput, options?: RequestInit): Promise<CompanyReportSummary> => {
+
+  return customFetch<CompanyReportSummary>(getRequestAccountsCompanyReportUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      companyReportInput,)
+  }
+);}
+
+
+
+
+export const getRequestAccountsCompanyReportMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestAccountsCompanyReport>>, TError,{data: BodyType<CompanyReportInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof requestAccountsCompanyReport>>, TError,{data: BodyType<CompanyReportInput>}, TContext> => {
+
+const mutationKey = ['requestAccountsCompanyReport'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof requestAccountsCompanyReport>>, {data: BodyType<CompanyReportInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  requestAccountsCompanyReport(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RequestAccountsCompanyReportMutationResult = NonNullable<Awaited<ReturnType<typeof requestAccountsCompanyReport>>>
+    export type RequestAccountsCompanyReportMutationBody = BodyType<CompanyReportInput>
+    export type RequestAccountsCompanyReportMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Retrieve Creditsafe report details for a selected company
+ */
+export const useRequestAccountsCompanyReport = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestAccountsCompanyReport>>, TError,{data: BodyType<CompanyReportInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof requestAccountsCompanyReport>>,
+        TError,
+        {data: BodyType<CompanyReportInput>},
+        TContext
+      > => {
+      return useMutation(getRequestAccountsCompanyReportMutationOptions(options));
+    }
+
+export const getRunAccountsCreditCheckUrl = () => {
+
+
+
+
+  return `/api/accounts/credit-checks/run`
+}
+
+/**
+ * @summary Run and save a Creditsafe credit check
+ */
+export const runAccountsCreditCheck = async (creditCheckRunInput: CreditCheckRunInput, options?: RequestInit): Promise<CreditCheckRunResponse> => {
+
+  return customFetch<CreditCheckRunResponse>(getRunAccountsCreditCheckUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      creditCheckRunInput,)
+  }
+);}
+
+
+
+
+export const getRunAccountsCreditCheckMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof runAccountsCreditCheck>>, TError,{data: BodyType<CreditCheckRunInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof runAccountsCreditCheck>>, TError,{data: BodyType<CreditCheckRunInput>}, TContext> => {
+
+const mutationKey = ['runAccountsCreditCheck'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof runAccountsCreditCheck>>, {data: BodyType<CreditCheckRunInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  runAccountsCreditCheck(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RunAccountsCreditCheckMutationResult = NonNullable<Awaited<ReturnType<typeof runAccountsCreditCheck>>>
+    export type RunAccountsCreditCheckMutationBody = BodyType<CreditCheckRunInput>
+    export type RunAccountsCreditCheckMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Run and save a Creditsafe credit check
+ */
+export const useRunAccountsCreditCheck = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof runAccountsCreditCheck>>, TError,{data: BodyType<CreditCheckRunInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof runAccountsCreditCheck>>,
+        TError,
+        {data: BodyType<CreditCheckRunInput>},
+        TContext
+      > => {
+      return useMutation(getRunAccountsCreditCheckMutationOptions(options));
+    }
+
+export const getGetAccountsCreditChecksUrl = (params?: GetAccountsCreditChecksParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/accounts/credit-checks?${stringifiedParams}` : `/api/accounts/credit-checks`
+}
+
+/**
+ * @summary List saved Creditsafe checks
+ */
+export const getAccountsCreditChecks = async (params?: GetAccountsCreditChecksParams, options?: RequestInit): Promise<CreditCheckListResponse> => {
+
+  return customFetch<CreditCheckListResponse>(getGetAccountsCreditChecksUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAccountsCreditChecksQueryKey = (params?: GetAccountsCreditChecksParams,) => {
+    return [
+    `/api/accounts/credit-checks`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetAccountsCreditChecksQueryOptions = <TData = Awaited<ReturnType<typeof getAccountsCreditChecks>>, TError = ErrorType<ErrorResponse>>(params?: GetAccountsCreditChecksParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAccountsCreditChecks>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAccountsCreditChecksQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAccountsCreditChecks>>> = ({ signal }) => getAccountsCreditChecks(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAccountsCreditChecks>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAccountsCreditChecksQueryResult = NonNullable<Awaited<ReturnType<typeof getAccountsCreditChecks>>>
+export type GetAccountsCreditChecksQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary List saved Creditsafe checks
+ */
+
+export function useGetAccountsCreditChecks<TData = Awaited<ReturnType<typeof getAccountsCreditChecks>>, TError = ErrorType<ErrorResponse>>(
+ params?: GetAccountsCreditChecksParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAccountsCreditChecks>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAccountsCreditChecksQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getRecheckAccountsCreditCheckUrl = (checkId: number,) => {
+
+
+
+
+  return `/api/accounts/credit-checks/${checkId}/recheck`
+}
+
+/**
+ * @summary Create a new check from a saved company
+ */
+export const recheckAccountsCreditCheck = async (checkId: number, options?: RequestInit): Promise<CreditCheckRunResponse> => {
+
+  return customFetch<CreditCheckRunResponse>(getRecheckAccountsCreditCheckUrl(checkId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+export const getRecheckAccountsCreditCheckMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recheckAccountsCreditCheck>>, TError,{checkId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof recheckAccountsCreditCheck>>, TError,{checkId: number}, TContext> => {
+
+const mutationKey = ['recheckAccountsCreditCheck'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof recheckAccountsCreditCheck>>, {checkId: number}> = (props) => {
+          const {checkId} = props ?? {};
+
+          return  recheckAccountsCreditCheck(checkId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RecheckAccountsCreditCheckMutationResult = NonNullable<Awaited<ReturnType<typeof recheckAccountsCreditCheck>>>
+
+    export type RecheckAccountsCreditCheckMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Create a new check from a saved company
+ */
+export const useRecheckAccountsCreditCheck = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recheckAccountsCreditCheck>>, TError,{checkId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof recheckAccountsCreditCheck>>,
+        TError,
+        {checkId: number},
+        TContext
+      > => {
+      return useMutation(getRecheckAccountsCreditCheckMutationOptions(options));
+    }
+
+export const getOverrideAccountsCreditCheckUrl = (checkId: number,) => {
+
+
+
+
+  return `/api/accounts/credit-checks/${checkId}/override`
+}
+
+/**
+ * @summary Record an administrator override for a referral
+ */
+export const overrideAccountsCreditCheck = async (checkId: number,
+    creditCheckOverrideInput: CreditCheckOverrideInput, options?: RequestInit): Promise<CreditCheckRecord> => {
+
+  return customFetch<CreditCheckRecord>(getOverrideAccountsCreditCheckUrl(checkId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      creditCheckOverrideInput,)
+  }
+);}
+
+
+
+
+export const getOverrideAccountsCreditCheckMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof overrideAccountsCreditCheck>>, TError,{checkId: number;data: BodyType<CreditCheckOverrideInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof overrideAccountsCreditCheck>>, TError,{checkId: number;data: BodyType<CreditCheckOverrideInput>}, TContext> => {
+
+const mutationKey = ['overrideAccountsCreditCheck'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof overrideAccountsCreditCheck>>, {checkId: number;data: BodyType<CreditCheckOverrideInput>}> = (props) => {
+          const {checkId,data} = props ?? {};
+
+          return  overrideAccountsCreditCheck(checkId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type OverrideAccountsCreditCheckMutationResult = NonNullable<Awaited<ReturnType<typeof overrideAccountsCreditCheck>>>
+    export type OverrideAccountsCreditCheckMutationBody = BodyType<CreditCheckOverrideInput>
+    export type OverrideAccountsCreditCheckMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Record an administrator override for a referral
+ */
+export const useOverrideAccountsCreditCheck = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof overrideAccountsCreditCheck>>, TError,{checkId: number;data: BodyType<CreditCheckOverrideInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof overrideAccountsCreditCheck>>,
+        TError,
+        {checkId: number;data: BodyType<CreditCheckOverrideInput>},
+        TContext
+      > => {
+      return useMutation(getOverrideAccountsCreditCheckMutationOptions(options));
+    }
+
+export const getGetAccountsCreditCheckSettingsUrl = () => {
+
+
+
+
+  return `/api/accounts/credit-checks/settings`
+}
+
+/**
+ * @summary Get Creditsafe decision rules
+ */
+export const getAccountsCreditCheckSettings = async ( options?: RequestInit): Promise<CreditCheckSettings> => {
+
+  return customFetch<CreditCheckSettings>(getGetAccountsCreditCheckSettingsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAccountsCreditCheckSettingsQueryKey = () => {
+    return [
+    `/api/accounts/credit-checks/settings`
+    ] as const;
+    }
+
+
+export const getGetAccountsCreditCheckSettingsQueryOptions = <TData = Awaited<ReturnType<typeof getAccountsCreditCheckSettings>>, TError = ErrorType<ErrorResponse>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAccountsCreditCheckSettings>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAccountsCreditCheckSettingsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAccountsCreditCheckSettings>>> = ({ signal }) => getAccountsCreditCheckSettings({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAccountsCreditCheckSettings>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAccountsCreditCheckSettingsQueryResult = NonNullable<Awaited<ReturnType<typeof getAccountsCreditCheckSettings>>>
+export type GetAccountsCreditCheckSettingsQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary Get Creditsafe decision rules
+ */
+
+export function useGetAccountsCreditCheckSettings<TData = Awaited<ReturnType<typeof getAccountsCreditCheckSettings>>, TError = ErrorType<ErrorResponse>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAccountsCreditCheckSettings>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAccountsCreditCheckSettingsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getUpdateAccountsCreditCheckSettingsUrl = () => {
+
+
+
+
+  return `/api/accounts/credit-checks/settings`
+}
+
+/**
+ * @summary Update Creditsafe decision rules
+ */
+export const updateAccountsCreditCheckSettings = async (creditCheckSettingsUpdate: CreditCheckSettingsUpdate, options?: RequestInit): Promise<CreditCheckSettings> => {
+
+  return customFetch<CreditCheckSettings>(getUpdateAccountsCreditCheckSettingsUrl(),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      creditCheckSettingsUpdate,)
+  }
+);}
+
+
+
+
+export const getUpdateAccountsCreditCheckSettingsMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAccountsCreditCheckSettings>>, TError,{data: BodyType<CreditCheckSettingsUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAccountsCreditCheckSettings>>, TError,{data: BodyType<CreditCheckSettingsUpdate>}, TContext> => {
+
+const mutationKey = ['updateAccountsCreditCheckSettings'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAccountsCreditCheckSettings>>, {data: BodyType<CreditCheckSettingsUpdate>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateAccountsCreditCheckSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAccountsCreditCheckSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof updateAccountsCreditCheckSettings>>>
+    export type UpdateAccountsCreditCheckSettingsMutationBody = BodyType<CreditCheckSettingsUpdate>
+    export type UpdateAccountsCreditCheckSettingsMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Update Creditsafe decision rules
+ */
+export const useUpdateAccountsCreditCheckSettings = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAccountsCreditCheckSettings>>, TError,{data: BodyType<CreditCheckSettingsUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateAccountsCreditCheckSettings>>,
+        TError,
+        {data: BodyType<CreditCheckSettingsUpdate>},
+        TContext
+      > => {
+      return useMutation(getUpdateAccountsCreditCheckSettingsMutationOptions(options));
+    }
+
+export const getSearchAccountsHubSpotDealsUrl = (params: SearchAccountsHubSpotDealsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/accounts/hubspot/deals?${stringifiedParams}` : `/api/accounts/hubspot/deals`
+}
+
+/**
+ * @summary Search HubSpot deals by name
+ */
+export const searchAccountsHubSpotDeals = async (params: SearchAccountsHubSpotDealsParams, options?: RequestInit): Promise<HubSpotDealsResponse> => {
+
+  return customFetch<HubSpotDealsResponse>(getSearchAccountsHubSpotDealsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getSearchAccountsHubSpotDealsQueryKey = (params?: SearchAccountsHubSpotDealsParams,) => {
+    return [
+    `/api/accounts/hubspot/deals`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getSearchAccountsHubSpotDealsQueryOptions = <TData = Awaited<ReturnType<typeof searchAccountsHubSpotDeals>>, TError = ErrorType<ErrorResponse>>(params: SearchAccountsHubSpotDealsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof searchAccountsHubSpotDeals>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getSearchAccountsHubSpotDealsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof searchAccountsHubSpotDeals>>> = ({ signal }) => searchAccountsHubSpotDeals(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof searchAccountsHubSpotDeals>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type SearchAccountsHubSpotDealsQueryResult = NonNullable<Awaited<ReturnType<typeof searchAccountsHubSpotDeals>>>
+export type SearchAccountsHubSpotDealsQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary Search HubSpot deals by name
+ */
+
+export function useSearchAccountsHubSpotDeals<TData = Awaited<ReturnType<typeof searchAccountsHubSpotDeals>>, TError = ErrorType<ErrorResponse>>(
+ params: SearchAccountsHubSpotDealsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof searchAccountsHubSpotDeals>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getSearchAccountsHubSpotDealsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getGetAccountsHubSpotOwnersUrl = () => {
+
+
+
+
+  return `/api/accounts/hubspot/owners`
+}
+
+/**
+ * @summary List active HubSpot owners for credit referrals
+ */
+export const getAccountsHubSpotOwners = async ( options?: RequestInit): Promise<HubSpotOwnersResponse> => {
+
+  return customFetch<HubSpotOwnersResponse>(getGetAccountsHubSpotOwnersUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAccountsHubSpotOwnersQueryKey = () => {
+    return [
+    `/api/accounts/hubspot/owners`
+    ] as const;
+    }
+
+
+export const getGetAccountsHubSpotOwnersQueryOptions = <TData = Awaited<ReturnType<typeof getAccountsHubSpotOwners>>, TError = ErrorType<ErrorResponse>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAccountsHubSpotOwners>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAccountsHubSpotOwnersQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAccountsHubSpotOwners>>> = ({ signal }) => getAccountsHubSpotOwners({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAccountsHubSpotOwners>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAccountsHubSpotOwnersQueryResult = NonNullable<Awaited<ReturnType<typeof getAccountsHubSpotOwners>>>
+export type GetAccountsHubSpotOwnersQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary List active HubSpot owners for credit referrals
+ */
+
+export function useGetAccountsHubSpotOwners<TData = Awaited<ReturnType<typeof getAccountsHubSpotOwners>>, TError = ErrorType<ErrorResponse>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAccountsHubSpotOwners>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAccountsHubSpotOwnersQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getSearchCompaniesHouseUrl = () => {
+
+
+
+
+  return `/api/accounts/companies-house/search`
+}
+
+/**
+ * @summary Search Companies House by company name or number
+ */
+export const searchCompaniesHouse = async (companiesHouseSearchInput: CompaniesHouseSearchInput, options?: RequestInit): Promise<CompaniesHouseSearchResponse> => {
+
+  return customFetch<CompaniesHouseSearchResponse>(getSearchCompaniesHouseUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      companiesHouseSearchInput,)
+  }
+);}
+
+
+
+
+export const getSearchCompaniesHouseMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof searchCompaniesHouse>>, TError,{data: BodyType<CompaniesHouseSearchInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof searchCompaniesHouse>>, TError,{data: BodyType<CompaniesHouseSearchInput>}, TContext> => {
+
+const mutationKey = ['searchCompaniesHouse'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof searchCompaniesHouse>>, {data: BodyType<CompaniesHouseSearchInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  searchCompaniesHouse(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SearchCompaniesHouseMutationResult = NonNullable<Awaited<ReturnType<typeof searchCompaniesHouse>>>
+    export type SearchCompaniesHouseMutationBody = BodyType<CompaniesHouseSearchInput>
+    export type SearchCompaniesHouseMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Search Companies House by company name or number
+ */
+export const useSearchCompaniesHouse = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof searchCompaniesHouse>>, TError,{data: BodyType<CompaniesHouseSearchInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof searchCompaniesHouse>>,
+        TError,
+        {data: BodyType<CompaniesHouseSearchInput>},
+        TContext
+      > => {
+      return useMutation(getSearchCompaniesHouseMutationOptions(options));
+    }
+
+export const getGetCompaniesHouseCompanyUrl = (companyNumber: string,) => {
+
+
+
+
+  return `/api/accounts/companies-house/company/${companyNumber}`
+}
+
+/**
+ * @summary Get a Companies House company profile and public filings
+ */
+export const getCompaniesHouseCompany = async (companyNumber: string, options?: RequestInit): Promise<CompaniesHouseCompany> => {
+
+  return customFetch<CompaniesHouseCompany>(getGetCompaniesHouseCompanyUrl(companyNumber),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetCompaniesHouseCompanyQueryKey = (companyNumber: string,) => {
+    return [
+    `/api/accounts/companies-house/company/${companyNumber}`
+    ] as const;
+    }
+
+
+export const getGetCompaniesHouseCompanyQueryOptions = <TData = Awaited<ReturnType<typeof getCompaniesHouseCompany>>, TError = ErrorType<ErrorResponse>>(companyNumber: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCompaniesHouseCompany>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCompaniesHouseCompanyQueryKey(companyNumber);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCompaniesHouseCompany>>> = ({ signal }) => getCompaniesHouseCompany(companyNumber, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: !!(companyNumber), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCompaniesHouseCompany>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetCompaniesHouseCompanyQueryResult = NonNullable<Awaited<ReturnType<typeof getCompaniesHouseCompany>>>
+export type GetCompaniesHouseCompanyQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary Get a Companies House company profile and public filings
+ */
+
+export function useGetCompaniesHouseCompany<TData = Awaited<ReturnType<typeof getCompaniesHouseCompany>>, TError = ErrorType<ErrorResponse>>(
+ companyNumber: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCompaniesHouseCompany>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetCompaniesHouseCompanyQueryOptions(companyNumber,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getGetDirectDebitsOverviewUrl = () => {
+
+
+
+
+  return `/api/accounts/direct-debits/overview`
+}
+
+/**
+ * @summary Get Direct Debits dashboard summaries
+ */
+export const getDirectDebitsOverview = async ( options?: RequestInit): Promise<DirectDebitsOverview> => {
+
+  return customFetch<DirectDebitsOverview>(getGetDirectDebitsOverviewUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDirectDebitsOverviewQueryKey = () => {
+    return [
+    `/api/accounts/direct-debits/overview`
+    ] as const;
+    }
+
+
+export const getGetDirectDebitsOverviewQueryOptions = <TData = Awaited<ReturnType<typeof getDirectDebitsOverview>>, TError = ErrorType<ErrorResponse>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDirectDebitsOverview>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDirectDebitsOverviewQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDirectDebitsOverview>>> = ({ signal }) => getDirectDebitsOverview({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDirectDebitsOverview>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetDirectDebitsOverviewQueryResult = NonNullable<Awaited<ReturnType<typeof getDirectDebitsOverview>>>
+export type GetDirectDebitsOverviewQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary Get Direct Debits dashboard summaries
+ */
+
+export function useGetDirectDebitsOverview<TData = Awaited<ReturnType<typeof getDirectDebitsOverview>>, TError = ErrorType<ErrorResponse>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDirectDebitsOverview>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetDirectDebitsOverviewQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getGetDirectDebitsAlertsUrl = (params?: GetDirectDebitsAlertsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/accounts/direct-debits/alerts?${stringifiedParams}` : `/api/accounts/direct-debits/alerts`
+}
+
+/**
+ * @summary List Direct Debits alerts
+ */
+export const getDirectDebitsAlerts = async (params?: GetDirectDebitsAlertsParams, options?: RequestInit): Promise<DirectDebitsAlertsResponse> => {
+
+  return customFetch<DirectDebitsAlertsResponse>(getGetDirectDebitsAlertsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDirectDebitsAlertsQueryKey = (params?: GetDirectDebitsAlertsParams,) => {
+    return [
+    `/api/accounts/direct-debits/alerts`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetDirectDebitsAlertsQueryOptions = <TData = Awaited<ReturnType<typeof getDirectDebitsAlerts>>, TError = ErrorType<ErrorResponse>>(params?: GetDirectDebitsAlertsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDirectDebitsAlerts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDirectDebitsAlertsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDirectDebitsAlerts>>> = ({ signal }) => getDirectDebitsAlerts(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDirectDebitsAlerts>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetDirectDebitsAlertsQueryResult = NonNullable<Awaited<ReturnType<typeof getDirectDebitsAlerts>>>
+export type GetDirectDebitsAlertsQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary List Direct Debits alerts
+ */
+
+export function useGetDirectDebitsAlerts<TData = Awaited<ReturnType<typeof getDirectDebitsAlerts>>, TError = ErrorType<ErrorResponse>>(
+ params?: GetDirectDebitsAlertsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDirectDebitsAlerts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetDirectDebitsAlertsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getAcknowledgeDirectDebitsAlertUrl = (alertId: number,) => {
+
+
+
+
+  return `/api/accounts/direct-debits/alerts/${alertId}/acknowledge`
+}
+
+/**
+ * @summary Acknowledge an alert
+ */
+export const acknowledgeDirectDebitsAlert = async (alertId: number,
+    directDebitsAcknowledgeInput: DirectDebitsAcknowledgeInput, options?: RequestInit): Promise<DirectDebitsAlert> => {
+
+  return customFetch<DirectDebitsAlert>(getAcknowledgeDirectDebitsAlertUrl(alertId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      directDebitsAcknowledgeInput,)
+  }
+);}
+
+
+
+
+export const getAcknowledgeDirectDebitsAlertMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acknowledgeDirectDebitsAlert>>, TError,{alertId: number;data: BodyType<DirectDebitsAcknowledgeInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof acknowledgeDirectDebitsAlert>>, TError,{alertId: number;data: BodyType<DirectDebitsAcknowledgeInput>}, TContext> => {
+
+const mutationKey = ['acknowledgeDirectDebitsAlert'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof acknowledgeDirectDebitsAlert>>, {alertId: number;data: BodyType<DirectDebitsAcknowledgeInput>}> = (props) => {
+          const {alertId,data} = props ?? {};
+
+          return  acknowledgeDirectDebitsAlert(alertId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AcknowledgeDirectDebitsAlertMutationResult = NonNullable<Awaited<ReturnType<typeof acknowledgeDirectDebitsAlert>>>
+    export type AcknowledgeDirectDebitsAlertMutationBody = BodyType<DirectDebitsAcknowledgeInput>
+    export type AcknowledgeDirectDebitsAlertMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Acknowledge an alert
+ */
+export const useAcknowledgeDirectDebitsAlert = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acknowledgeDirectDebitsAlert>>, TError,{alertId: number;data: BodyType<DirectDebitsAcknowledgeInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof acknowledgeDirectDebitsAlert>>,
+        TError,
+        {alertId: number;data: BodyType<DirectDebitsAcknowledgeInput>},
+        TContext
+      > => {
+      return useMutation(getAcknowledgeDirectDebitsAlertMutationOptions(options));
+    }
+
+export const getGetDirectDebitsMandatesUrl = (params?: GetDirectDebitsMandatesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/accounts/direct-debits/mandates?${stringifiedParams}` : `/api/accounts/direct-debits/mandates`
+}
+
+/**
+ * @summary List mandates
+ */
+export const getDirectDebitsMandates = async (params?: GetDirectDebitsMandatesParams, options?: RequestInit): Promise<DirectDebitsMandatesResponse> => {
+
+  return customFetch<DirectDebitsMandatesResponse>(getGetDirectDebitsMandatesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDirectDebitsMandatesQueryKey = (params?: GetDirectDebitsMandatesParams,) => {
+    return [
+    `/api/accounts/direct-debits/mandates`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetDirectDebitsMandatesQueryOptions = <TData = Awaited<ReturnType<typeof getDirectDebitsMandates>>, TError = ErrorType<ErrorResponse>>(params?: GetDirectDebitsMandatesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDirectDebitsMandates>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDirectDebitsMandatesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDirectDebitsMandates>>> = ({ signal }) => getDirectDebitsMandates(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDirectDebitsMandates>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetDirectDebitsMandatesQueryResult = NonNullable<Awaited<ReturnType<typeof getDirectDebitsMandates>>>
+export type GetDirectDebitsMandatesQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary List mandates
+ */
+
+export function useGetDirectDebitsMandates<TData = Awaited<ReturnType<typeof getDirectDebitsMandates>>, TError = ErrorType<ErrorResponse>>(
+ params?: GetDirectDebitsMandatesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDirectDebitsMandates>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetDirectDebitsMandatesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getGetDirectDebitsCustomersUrl = (params?: GetDirectDebitsCustomersParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/accounts/direct-debits/customers?${stringifiedParams}` : `/api/accounts/direct-debits/customers`
+}
+
+/**
+ * @summary List GoCardless customers and CRM matches
+ */
+export const getDirectDebitsCustomers = async (params?: GetDirectDebitsCustomersParams, options?: RequestInit): Promise<GetDirectDebitsCustomers200> => {
+
+  return customFetch<GetDirectDebitsCustomers200>(getGetDirectDebitsCustomersUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDirectDebitsCustomersQueryKey = (params?: GetDirectDebitsCustomersParams,) => {
+    return [
+    `/api/accounts/direct-debits/customers`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetDirectDebitsCustomersQueryOptions = <TData = Awaited<ReturnType<typeof getDirectDebitsCustomers>>, TError = ErrorType<ErrorResponse>>(params?: GetDirectDebitsCustomersParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDirectDebitsCustomers>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDirectDebitsCustomersQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDirectDebitsCustomers>>> = ({ signal }) => getDirectDebitsCustomers(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDirectDebitsCustomers>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetDirectDebitsCustomersQueryResult = NonNullable<Awaited<ReturnType<typeof getDirectDebitsCustomers>>>
+export type GetDirectDebitsCustomersQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary List GoCardless customers and CRM matches
+ */
+
+export function useGetDirectDebitsCustomers<TData = Awaited<ReturnType<typeof getDirectDebitsCustomers>>, TError = ErrorType<ErrorResponse>>(
+ params?: GetDirectDebitsCustomersParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDirectDebitsCustomers>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetDirectDebitsCustomersQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getUpdateDirectDebitsCustomerCompanyUrl = (customerId: string,) => {
+
+
+
+
+  return `/api/accounts/direct-debits/customers/${customerId}/hubspot-company`
+}
+
+/**
+ * @summary Set or clear a customer's HubSpot company match
+ */
+export const updateDirectDebitsCustomerCompany = async (customerId: string,
+    directDebitsCustomerCompanyInput: DirectDebitsCustomerCompanyInput, options?: RequestInit): Promise<DirectDebitsCustomer> => {
+
+  return customFetch<DirectDebitsCustomer>(getUpdateDirectDebitsCustomerCompanyUrl(customerId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      directDebitsCustomerCompanyInput,)
+  }
+);}
+
+
+
+
+export const getUpdateDirectDebitsCustomerCompanyMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateDirectDebitsCustomerCompany>>, TError,{customerId: string;data: BodyType<DirectDebitsCustomerCompanyInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateDirectDebitsCustomerCompany>>, TError,{customerId: string;data: BodyType<DirectDebitsCustomerCompanyInput>}, TContext> => {
+
+const mutationKey = ['updateDirectDebitsCustomerCompany'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateDirectDebitsCustomerCompany>>, {customerId: string;data: BodyType<DirectDebitsCustomerCompanyInput>}> = (props) => {
+          const {customerId,data} = props ?? {};
+
+          return  updateDirectDebitsCustomerCompany(customerId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateDirectDebitsCustomerCompanyMutationResult = NonNullable<Awaited<ReturnType<typeof updateDirectDebitsCustomerCompany>>>
+    export type UpdateDirectDebitsCustomerCompanyMutationBody = BodyType<DirectDebitsCustomerCompanyInput>
+    export type UpdateDirectDebitsCustomerCompanyMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Set or clear a customer's HubSpot company match
+ */
+export const useUpdateDirectDebitsCustomerCompany = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateDirectDebitsCustomerCompany>>, TError,{customerId: string;data: BodyType<DirectDebitsCustomerCompanyInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateDirectDebitsCustomerCompany>>,
+        TError,
+        {customerId: string;data: BodyType<DirectDebitsCustomerCompanyInput>},
+        TContext
+      > => {
+      return useMutation(getUpdateDirectDebitsCustomerCompanyMutationOptions(options));
+    }
+
+export const getSearchDirectDebitsHubspotCompaniesUrl = (params: SearchDirectDebitsHubspotCompaniesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/accounts/direct-debits/hubspot/companies?${stringifiedParams}` : `/api/accounts/direct-debits/hubspot/companies`
+}
+
+/**
+ * @summary Search HubSpot companies for a manual match
+ */
+export const searchDirectDebitsHubspotCompanies = async (params: SearchDirectDebitsHubspotCompaniesParams, options?: RequestInit): Promise<SearchDirectDebitsHubspotCompanies200> => {
+
+  return customFetch<SearchDirectDebitsHubspotCompanies200>(getSearchDirectDebitsHubspotCompaniesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getSearchDirectDebitsHubspotCompaniesQueryKey = (params?: SearchDirectDebitsHubspotCompaniesParams,) => {
+    return [
+    `/api/accounts/direct-debits/hubspot/companies`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getSearchDirectDebitsHubspotCompaniesQueryOptions = <TData = Awaited<ReturnType<typeof searchDirectDebitsHubspotCompanies>>, TError = ErrorType<ErrorResponse>>(params: SearchDirectDebitsHubspotCompaniesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof searchDirectDebitsHubspotCompanies>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getSearchDirectDebitsHubspotCompaniesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof searchDirectDebitsHubspotCompanies>>> = ({ signal }) => searchDirectDebitsHubspotCompanies(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof searchDirectDebitsHubspotCompanies>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type SearchDirectDebitsHubspotCompaniesQueryResult = NonNullable<Awaited<ReturnType<typeof searchDirectDebitsHubspotCompanies>>>
+export type SearchDirectDebitsHubspotCompaniesQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary Search HubSpot companies for a manual match
+ */
+
+export function useSearchDirectDebitsHubspotCompanies<TData = Awaited<ReturnType<typeof searchDirectDebitsHubspotCompanies>>, TError = ErrorType<ErrorResponse>>(
+ params: SearchDirectDebitsHubspotCompaniesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof searchDirectDebitsHubspotCompanies>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getSearchDirectDebitsHubspotCompaniesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getGetDirectDebitsPaymentsUrl = (params?: GetDirectDebitsPaymentsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/accounts/direct-debits/payments?${stringifiedParams}` : `/api/accounts/direct-debits/payments`
+}
+
+/**
+ * @summary List payment records
+ */
+export const getDirectDebitsPayments = async (params?: GetDirectDebitsPaymentsParams, options?: RequestInit): Promise<DirectDebitsPaymentsResponse> => {
+
+  return customFetch<DirectDebitsPaymentsResponse>(getGetDirectDebitsPaymentsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDirectDebitsPaymentsQueryKey = (params?: GetDirectDebitsPaymentsParams,) => {
+    return [
+    `/api/accounts/direct-debits/payments`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetDirectDebitsPaymentsQueryOptions = <TData = Awaited<ReturnType<typeof getDirectDebitsPayments>>, TError = ErrorType<ErrorResponse>>(params?: GetDirectDebitsPaymentsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDirectDebitsPayments>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDirectDebitsPaymentsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDirectDebitsPayments>>> = ({ signal }) => getDirectDebitsPayments(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDirectDebitsPayments>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetDirectDebitsPaymentsQueryResult = NonNullable<Awaited<ReturnType<typeof getDirectDebitsPayments>>>
+export type GetDirectDebitsPaymentsQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary List payment records
+ */
+
+export function useGetDirectDebitsPayments<TData = Awaited<ReturnType<typeof getDirectDebitsPayments>>, TError = ErrorType<ErrorResponse>>(
+ params?: GetDirectDebitsPaymentsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDirectDebitsPayments>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetDirectDebitsPaymentsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getGetDirectDebitsTimelineUrl = (params: GetDirectDebitsTimelineParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/accounts/direct-debits/timeline?${stringifiedParams}` : `/api/accounts/direct-debits/timeline`
+}
+
+/**
+ * @summary Get a customer's Direct Debits timeline
+ */
+export const getDirectDebitsTimeline = async (params: GetDirectDebitsTimelineParams, options?: RequestInit): Promise<DirectDebitsTimelineResponse> => {
+
+  return customFetch<DirectDebitsTimelineResponse>(getGetDirectDebitsTimelineUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDirectDebitsTimelineQueryKey = (params?: GetDirectDebitsTimelineParams,) => {
+    return [
+    `/api/accounts/direct-debits/timeline`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetDirectDebitsTimelineQueryOptions = <TData = Awaited<ReturnType<typeof getDirectDebitsTimeline>>, TError = ErrorType<ErrorResponse>>(params: GetDirectDebitsTimelineParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDirectDebitsTimeline>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDirectDebitsTimelineQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDirectDebitsTimeline>>> = ({ signal }) => getDirectDebitsTimeline(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDirectDebitsTimeline>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetDirectDebitsTimelineQueryResult = NonNullable<Awaited<ReturnType<typeof getDirectDebitsTimeline>>>
+export type GetDirectDebitsTimelineQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary Get a customer's Direct Debits timeline
+ */
+
+export function useGetDirectDebitsTimeline<TData = Awaited<ReturnType<typeof getDirectDebitsTimeline>>, TError = ErrorType<ErrorResponse>>(
+ params: GetDirectDebitsTimelineParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDirectDebitsTimeline>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetDirectDebitsTimelineQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getGetDirectDebitsSettingsUrl = () => {
+
+
+
+
+  return `/api/accounts/direct-debits/settings`
+}
+
+/**
+ * @summary Get Direct Debits integration settings
+ */
+export const getDirectDebitsSettings = async ( options?: RequestInit): Promise<DirectDebitsSettings> => {
+
+  return customFetch<DirectDebitsSettings>(getGetDirectDebitsSettingsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDirectDebitsSettingsQueryKey = () => {
+    return [
+    `/api/accounts/direct-debits/settings`
+    ] as const;
+    }
+
+
+export const getGetDirectDebitsSettingsQueryOptions = <TData = Awaited<ReturnType<typeof getDirectDebitsSettings>>, TError = ErrorType<ErrorResponse>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDirectDebitsSettings>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDirectDebitsSettingsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDirectDebitsSettings>>> = ({ signal }) => getDirectDebitsSettings({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDirectDebitsSettings>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetDirectDebitsSettingsQueryResult = NonNullable<Awaited<ReturnType<typeof getDirectDebitsSettings>>>
+export type GetDirectDebitsSettingsQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary Get Direct Debits integration settings
+ */
+
+export function useGetDirectDebitsSettings<TData = Awaited<ReturnType<typeof getDirectDebitsSettings>>, TError = ErrorType<ErrorResponse>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDirectDebitsSettings>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetDirectDebitsSettingsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getUpdateDirectDebitsSettingsUrl = () => {
+
+
+
+
+  return `/api/accounts/direct-debits/settings`
+}
+
+/**
+ * @summary Update optional HubSpot alert task settings
+ */
+export const updateDirectDebitsSettings = async (directDebitsSettingsUpdate: DirectDebitsSettingsUpdate, options?: RequestInit): Promise<DirectDebitsSettings> => {
+
+  return customFetch<DirectDebitsSettings>(getUpdateDirectDebitsSettingsUrl(),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      directDebitsSettingsUpdate,)
+  }
+);}
+
+
+
+
+export const getUpdateDirectDebitsSettingsMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateDirectDebitsSettings>>, TError,{data: BodyType<DirectDebitsSettingsUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateDirectDebitsSettings>>, TError,{data: BodyType<DirectDebitsSettingsUpdate>}, TContext> => {
+
+const mutationKey = ['updateDirectDebitsSettings'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateDirectDebitsSettings>>, {data: BodyType<DirectDebitsSettingsUpdate>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateDirectDebitsSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateDirectDebitsSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof updateDirectDebitsSettings>>>
+    export type UpdateDirectDebitsSettingsMutationBody = BodyType<DirectDebitsSettingsUpdate>
+    export type UpdateDirectDebitsSettingsMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Update optional HubSpot alert task settings
+ */
+export const useUpdateDirectDebitsSettings = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateDirectDebitsSettings>>, TError,{data: BodyType<DirectDebitsSettingsUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateDirectDebitsSettings>>,
+        TError,
+        {data: BodyType<DirectDebitsSettingsUpdate>},
+        TContext
+      > => {
+      return useMutation(getUpdateDirectDebitsSettingsMutationOptions(options));
+    }
+
+export const getGetDirectDebitsOwnersUrl = () => {
+
+
+
+
+  return `/api/accounts/direct-debits/settings/owners`
+}
+
+/**
+ * @summary List HubSpot owners for alert tasks
+ */
+export const getDirectDebitsOwners = async ( options?: RequestInit): Promise<GetDirectDebitsOwners200> => {
+
+  return customFetch<GetDirectDebitsOwners200>(getGetDirectDebitsOwnersUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDirectDebitsOwnersQueryKey = () => {
+    return [
+    `/api/accounts/direct-debits/settings/owners`
+    ] as const;
+    }
+
+
+export const getGetDirectDebitsOwnersQueryOptions = <TData = Awaited<ReturnType<typeof getDirectDebitsOwners>>, TError = ErrorType<ErrorResponse>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDirectDebitsOwners>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDirectDebitsOwnersQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDirectDebitsOwners>>> = ({ signal }) => getDirectDebitsOwners({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDirectDebitsOwners>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetDirectDebitsOwnersQueryResult = NonNullable<Awaited<ReturnType<typeof getDirectDebitsOwners>>>
+export type GetDirectDebitsOwnersQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary List HubSpot owners for alert tasks
+ */
+
+export function useGetDirectDebitsOwners<TData = Awaited<ReturnType<typeof getDirectDebitsOwners>>, TError = ErrorType<ErrorResponse>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDirectDebitsOwners>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetDirectDebitsOwnersQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getStartDirectDebitsImportUrl = () => {
+
+
+
+
+  return `/api/accounts/direct-debits/import`
+}
+
+/**
+ * @summary Start the initial GoCardless import
+ */
+export const startDirectDebitsImport = async ( options?: RequestInit): Promise<DirectDebitsJobStatus> => {
+
+  return customFetch<DirectDebitsJobStatus>(getStartDirectDebitsImportUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+export const getStartDirectDebitsImportMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startDirectDebitsImport>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof startDirectDebitsImport>>, TError,void, TContext> => {
+
+const mutationKey = ['startDirectDebitsImport'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startDirectDebitsImport>>, void> = () => {
+
+
+          return  startDirectDebitsImport(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartDirectDebitsImportMutationResult = NonNullable<Awaited<ReturnType<typeof startDirectDebitsImport>>>
+
+    export type StartDirectDebitsImportMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Start the initial GoCardless import
+ */
+export const useStartDirectDebitsImport = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startDirectDebitsImport>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof startDirectDebitsImport>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getStartDirectDebitsImportMutationOptions(options));
+    }
+
+export const getStartDirectDebitsCatchupUrl = () => {
+
+
+
+
+  return `/api/accounts/direct-debits/catch-up`
+}
+
+/**
+ * @summary Start an incremental GoCardless catch-up
+ */
+export const startDirectDebitsCatchup = async ( options?: RequestInit): Promise<DirectDebitsJobStatus> => {
+
+  return customFetch<DirectDebitsJobStatus>(getStartDirectDebitsCatchupUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+export const getStartDirectDebitsCatchupMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startDirectDebitsCatchup>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof startDirectDebitsCatchup>>, TError,void, TContext> => {
+
+const mutationKey = ['startDirectDebitsCatchup'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startDirectDebitsCatchup>>, void> = () => {
+
+
+          return  startDirectDebitsCatchup(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartDirectDebitsCatchupMutationResult = NonNullable<Awaited<ReturnType<typeof startDirectDebitsCatchup>>>
+
+    export type StartDirectDebitsCatchupMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Start an incremental GoCardless catch-up
+ */
+export const useStartDirectDebitsCatchup = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startDirectDebitsCatchup>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof startDirectDebitsCatchup>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getStartDirectDebitsCatchupMutationOptions(options));
     }
 

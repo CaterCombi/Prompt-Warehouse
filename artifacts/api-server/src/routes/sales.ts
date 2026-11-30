@@ -4,6 +4,7 @@ import { fetchDealsFromHubSpot, fetchLeadsFromHubSpot, patchDealOnHubSpot, type 
 import { getCache, setCache, getHiddenDealIds, getHiddenDeals, hideDeal, unhideDeal, getOrder, saveOrder } from "../lib/sales-store";
 import { getAssets } from "../lib/sharepoint";
 import { summarizeSalesWorkweek } from "../lib/salesWorkweek";
+import { filterOnHireAssets } from "../lib/salesRentals";
 
 const router: IRouter = Router();
 router.use(requireAuth);
@@ -26,14 +27,6 @@ function orderBody(input: unknown): { success: true; data: { salesQuotes: string
   if (Object.keys(value).some((key) => !keys.includes(key)) || keys.some((key) => !Array.isArray(value[key]) || (value[key] as unknown[]).some((x) => typeof x !== "string"))) return { success: false, error: { message: "Order must contain four string arrays" } };
   return { success: true, data: value as { salesQuotes: string[]; salesInvoice: string[]; salesDeposit: string[]; rentalDeals: string[] } };
 }
-function filterOnHireAssets<T extends { status: string; manufacturer: string }>(assets: T[]): T[] {
-  return assets.filter(
-    (asset) =>
-      asset.status.trim().toLowerCase() === "on hire" &&
-      asset.manufacturer.trim().toLowerCase() !== "catercombi accessory",
-  );
-}
-
 function response(deals: NormalizedDeal[], hidden: Set<string>, lastUpdated: string | null) {
   const visible = deals.filter((d) => !hidden.has(d.id));
   const quotes = visible.filter((d) => d.stage === "quotes"), invoiceSent = visible.filter((d) => d.stage === "invoice_sent"), depositPaid = visible.filter((d) => d.stage === "deposit_paid");
@@ -87,6 +80,15 @@ router.post("/deals/refresh", async (req, res): Promise<void> => {
   try { const data = await freshDeals(true); res.json(response(data.deals, await getHiddenDealIds(), data.cachedAt)); }
   catch (err) { req.log.error({ err: String(err).slice(0, 200) }, "Sales refresh failed"); res.status(502).json({ error: "HubSpot refresh failed; no changes were saved" }); }
 });
+router.get("/rentals", async (req, res): Promise<void> => {
+  try {
+    const assets = await getAssets();
+    res.json(filterOnHireAssets(assets));
+  } catch (err) {
+    req.log.error({ err: String(err).slice(0, 200) }, "AMT on-hire assets fetch failed");
+    res.status(502).json({ error: "AMT on-hire assets are unavailable" });
+  }
+});
 router.patch("/deals/:dealId", async (req, res): Promise<void> => {
   const body = updateBody(req.body), dealId = Array.isArray(req.params.dealId) ? req.params.dealId[0] : req.params.dealId;
   if (!body.success || !dealId) { res.status(400).json({ error: body.success ? "Invalid deal ID" : body.error.message }); return; }
@@ -98,15 +100,6 @@ router.post("/deals/:dealId/hide", async (req, res): Promise<void> => { const id
 router.delete("/deals/:dealId/hide", async (req, res): Promise<void> => { const id = Array.isArray(req.params.dealId) ? req.params.dealId[0] : req.params.dealId; await unhideDeal(id); res.sendStatus(204); });
 router.get("/order", async (_req, res): Promise<void> => { res.json(await getOrder()); });
 router.put("/order", async (req, res): Promise<void> => { const parsed = orderBody(req.body); if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; } await saveOrder(parsed.data); res.sendStatus(204); });
-router.get("/rentals", async (req, res): Promise<void> => {
-  try {
-    const assets = await getAssets();
-    res.json(filterOnHireAssets(assets));
-  } catch (err) {
-    req.log.error({ err: String(err).slice(0, 200) }, "AMT on-hire assets fetch failed");
-    res.status(502).json({ error: "AMT on-hire assets are unavailable" });
-  }
-});
 router.get("/summary", async (req, res): Promise<void> => {
   try {
     const assets = await getAssets();

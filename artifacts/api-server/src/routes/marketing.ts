@@ -112,7 +112,7 @@ const overview = {
     { key: "qualifiedLeads", label: "Qualified leads", value: "62", change: 18.4, trend: "up" as const, source: "HubSpot", isSample: true },
     { key: "organicSessions", label: "Organic sessions", value: "28.4k", change: 12.7, trend: "up" as const, source: "Analytics", isSample: true },
     { key: "costPerDeal", label: "Cost per deal", value: "£42", change: -8.6, trend: "up" as const, source: "PPC + HubSpot", isSample: true },
-    { key: "costPerContact", label: "Cost per contact", value: "£24", change: 0, trend: "flat" as const, source: "PPC + HubSpot", isSample: true },
+    { key: "costPerLead", label: "Cost per lead", value: "£24", change: 0, trend: "flat" as const, source: "PPC + HubSpot", isSample: true },
     { key: "visibility", label: "SEO visibility", value: "68", change: 6.2, trend: "up" as const, source: "SEO", isSample: true },
   ],
   trend,
@@ -392,6 +392,7 @@ async function buildRecommendations(hubSpot: HubSpotSnapshot | null, ads: Google
 }
 
 router.get("/marketing/overview", async (req, res): Promise<void> => {
+  res.setHeader("Cache-Control", "no-store");
   const parsed = GetMarketingOverviewQueryParams.safeParse(req.query);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
@@ -407,7 +408,7 @@ router.get("/marketing/overview", async (req, res): Promise<void> => {
 
   const [hubSpotResult, googleResult, clarityResult] = await Promise.allSettled([
     fetchHubSpotSnapshot(dateRange),
-    fetchGoogleMarketingSnapshot(dateRange),
+    fetchGoogleMarketingSnapshot(dateRange, { fresh: parsed.data.fresh }),
     fetchClaritySnapshot(),
   ]);
   const hubSpot = hubSpotResult.status === "fulfilled" ? hubSpotResult.value : null;
@@ -536,9 +537,10 @@ router.get("/marketing/overview", async (req, res): Promise<void> => {
         ? `${liveSourceSummary}. Search visibility and SEO recommendations use Google Search Console for ${seo.property} from ${seo.startDate} through ${seo.endDate}; reference SEO values are used only when this property is unavailable.`
         : `${liveSourceSummary}. Search Console is unavailable, so SEO rankings are omitted; paid-media recommendations are generated from live Google Ads campaigns when available.`,
     };
-    const ga4LastSynced = ga4 ? "Live via Google Analytics" : "API read unavailable";
-    const adsLastSynced = ads ? "Live via Google Ads" : "API read unavailable";
-    const seoLastSynced = seo ? `Live via Google Search Console · ${seo.property}` : `Reference fallback · ${googleMarketing?.errors.seo ?? "property unavailable"}`;
+    const googleFetchedAt = googleMarketing?.fetchedAt ?? new Date().toISOString();
+    const ga4LastSynced = ga4 ? googleFetchedAt : "API read unavailable";
+    const adsLastSynced = ads ? googleFetchedAt : "API read unavailable";
+    const seoLastSynced = seo ? googleFetchedAt : `Reference fallback · ${googleMarketing?.errors.seo ?? "property unavailable"}`;
     const referenceVisibility = referenceSeoVisibility(dateRange, googleMarketing?.errors.seo);
     const liveSourceKpis = sourceSnapshot.kpis.filter((kpi) =>
       (["spend", "clicks", "impressions", "conversions"].includes(kpi.key) && Boolean(ads))
@@ -584,9 +586,9 @@ router.get("/marketing/overview", async (req, res): Promise<void> => {
           const costPerDeal = hubSpot.dealsCreated ? ads.spendTotal / hubSpot.dealsCreated : 0;
           return { ...kpi, label: "Cost per deal", value: hubSpot.dealsCreated ? formatGBP(costPerDeal) : "No deals", change: 0, source: "PPC + HubSpot", isSample: false };
         }
-        if (kpi.key === "costPerContact" && ads && hubSpot) {
-          const costPerContact = hubSpot.newContacts ? ads.spendTotal / hubSpot.newContacts : 0;
-          return { ...kpi, label: "Cost per contact", value: hubSpot.newContacts ? formatGBP(costPerContact) : "No contacts", change: 0, source: "PPC + HubSpot", isSample: false };
+        if (kpi.key === "costPerLead" && ads && hubSpot) {
+          const costPerLead = hubSpot.newContacts ? ads.spendTotal / hubSpot.newContacts : 0;
+          return { ...kpi, label: "Cost per lead", value: hubSpot.newContacts ? formatGBP(costPerLead) : "No leads", change: 0, source: "PPC + HubSpot", isSample: false };
         }
         if (kpi.key === "visibility" && seo) {
           return { ...kpi, label: "Search impressions", value: formatCompact(seo.impressions), change: seo.impressionsChange, trend: seo.impressionsChange >= 0 ? ("up" as const) : ("down" as const), source: "Search Console", isSample: false };
@@ -597,8 +599,8 @@ router.get("/marketing/overview", async (req, res): Promise<void> => {
       channels: liveChannels,
       sources: overview.sources.map((source) => {
         if (source.name === "hubspot") return hubSpot ? { ...source, status: "connected" as const, lastSynced: "Live via HubSpot" } : { ...source, status: "needs_connection" as const, lastSynced: "No live data — omitted" };
-        if (source.name === "analytics") return ga4 ? { ...source, status: "connected" as const, lastSynced: ga4LastSynced } : { ...source, status: "needs_connection" as const, lastSynced: "No live data — omitted" };
-        if (source.name === "ppc") return ads ? { ...source, status: "connected" as const, lastSynced: adsLastSynced } : { ...source, status: "needs_connection" as const, lastSynced: "No live data — omitted" };
+        if (source.name === "analytics") return ga4 ? { ...source, status: "connected" as const, lastSynced: ga4LastSynced, dataThrough: dateRange.endDate } : { ...source, status: "needs_connection" as const, lastSynced: "No live data — omitted" };
+        if (source.name === "ppc") return ads ? { ...source, status: "connected" as const, lastSynced: adsLastSynced, dataThrough: dateRange.endDate } : { ...source, status: "needs_connection" as const, lastSynced: "No live data — omitted" };
         if (source.name === "seo") return seo ? { ...source, status: "connected" as const, lastSynced: seoLastSynced } : { ...source, status: "needs_connection" as const, lastSynced: "No live data — omitted" };
         if (source.name === "clarity") return clarity ? { ...source, status: "connected" as const, lastSynced: `Live via Microsoft Clarity · ${clarity.windowStart} to ${clarity.windowEnd}` } : { ...source, status: "needs_connection" as const, lastSynced: "No live data — omitted" };
         return source;

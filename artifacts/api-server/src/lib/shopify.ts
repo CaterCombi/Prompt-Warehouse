@@ -6,6 +6,7 @@ export type Asset = {
   model: string;
   size: string;
   fuel: string;
+  salePrice?: number | null;
 };
 
 const SHOPIFY_API_VERSION = "2026-07";
@@ -29,7 +30,7 @@ type TokenResponse = {
 };
 
 type ShopContext = {
-  shop: { name: string; myshopifyDomain: string };
+  shop: { name: string; myshopifyDomain: string; currencyCode: string };
   publications: { nodes: Array<{ id: string; name: string }> };
 };
 
@@ -40,6 +41,7 @@ type ShopifyProduct = {
   published: boolean;
   publishedOnOnlineStore: boolean;
   skus: string[];
+  variants: Array<{ sku: string | null; price: string }>;
 };
 
 type ShopifyProductsResponse = {
@@ -50,7 +52,7 @@ type ShopifyProductsResponse = {
       status: string;
       publishedOnPublication: boolean;
       publishedOnOnlineStore: boolean;
-      variants: { nodes: Array<{ sku: string | null }> };
+      variants: { nodes: Array<{ sku: string | null; price: string }> };
     }>;
     pageInfo: { hasNextPage: boolean; endCursor: string | null };
   };
@@ -74,6 +76,10 @@ export type SyncRow = {
   shopifyProductTitle: string | null;
   shopifyProductStatus: string | null;
   shopifyPublished: boolean | null;
+  shopifyWebsiteVisible: boolean | null;
+  amtSalePrice: number | null;
+  shopifyPrice: number | null;
+  priceMismatch: boolean | null;
   action: SyncAction;
   reason: string;
 };
@@ -108,6 +114,7 @@ export type SyncOverview = {
   shopName: string;
   shopDomain: string;
   publicationName: string;
+  currencyCode: string;
   summary: SyncSummary;
   rows: SyncRow[];
   refurbishmentWebsiteGaps: RefurbishmentWebsiteGap[];
@@ -232,7 +239,7 @@ async function shopifyGraphql<T>(
 async function getShopContext() {
   return shopifyGraphql<ShopContext>(`#graphql
     query SyncShopContext {
-      shop { name myshopifyDomain }
+      shop { name myshopifyDomain currencyCode }
       publications(first: 20) { nodes { id name } }
     }
   `);
@@ -266,7 +273,7 @@ async function getProducts(publicationId: string, onlineStorePublicationId: stri
               status
               publishedOnPublication(publicationId: $publicationId)
               publishedOnOnlineStore: publishedOnPublication(publicationId: $onlineStorePublicationId)
-              variants(first: 100) { nodes { sku } }
+              variants(first: 100) { nodes { sku price } }
             }
             pageInfo { hasNextPage endCursor }
           }
@@ -282,6 +289,10 @@ async function getProducts(publicationId: string, onlineStorePublicationId: stri
         status: product.status,
         published: product.publishedOnPublication,
         publishedOnOnlineStore: product.publishedOnOnlineStore,
+        variants: product.variants.nodes.map((variant) => ({
+          sku: variant.sku?.trim() || null,
+          price: variant.price,
+        })),
         skus: product.variants.nodes
           .map((variant) => variant.sku?.trim())
           .filter((sku): sku is string => Boolean(sku)),
@@ -349,6 +360,20 @@ function normalized(value: string | null | undefined) {
   return (value ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 }
 
+function parseMoney(value: string | number | null | undefined): number | null {
+  if (value == null || String(value).trim() === "") return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+export function comparePrices(
+  amtSalePrice: number | null | undefined,
+  shopifyPrice: number | null | undefined,
+): boolean | null {
+  if (amtSalePrice == null || shopifyPrice == null) return null;
+  return Math.round(amtSalePrice * 100) !== Math.round(shopifyPrice * 100);
+}
+
 function isAvailable(asset: Asset) {
   const status = normalized(asset.status);
   if (status === "available") return true;
@@ -397,7 +422,7 @@ function isShopifyVisible(product: ShopifyProduct) {
   return product.published && normalized(product.status) === "active";
 }
 
-function isShopifyWebsiteVisible(product: ShopifyProduct) {
+export function isShopifyWebsiteVisible(product: ShopifyProduct) {
   return product.publishedOnOnlineStore && normalized(product.status) === "active";
 }
 
@@ -446,6 +471,7 @@ export function buildLowStockProducts(assets: Asset[]): LowStockProduct[] {
       })),
     ),
   );
+
   const ventModelByNormalized = new Map(
     VENT_AMT_MODEL_VARIANTS.map((model) => [normalized(model), model]),
   );
@@ -536,6 +562,10 @@ function buildRows(assets: Asset[], products: ShopifyProduct[]): SyncRow[] {
         shopifyProductTitle: null,
         shopifyProductStatus: null,
         shopifyPublished: null,
+        shopifyWebsiteVisible: null,
+        amtSalePrice: asset.salePrice ?? null,
+        shopifyPrice: null,
+        priceMismatch: null,
         action: "missing_in_shopify",
         reason: `${availableStatusLabel(asset)} but no Shopify product uses this asset number as its SKU.`,
       });
@@ -562,6 +592,12 @@ function buildRows(assets: Asset[], products: ShopifyProduct[]): SyncRow[] {
         ? `AMT status is ${asset.status}; Shopify product should be hidden.`
         : `AMT status is ${asset.status}; Shopify product is already hidden.`;
 
+    const amtSalePrice = asset.salePrice ?? null;
+    const shopifyPrice = parseMoney(
+      product.variants.find(
+        (variant) => variant.sku?.trim().toLowerCase() === asset.assetNumber.trim().toLowerCase(),
+      )?.price,
+    );
     rows.push({
       key: `match:${asset.id}:${product.id}`,
       assetNumber: asset.assetNumber,
@@ -572,7 +608,11 @@ function buildRows(assets: Asset[], products: ShopifyProduct[]): SyncRow[] {
       shopifyProductId: product.id,
       shopifyProductTitle: product.title,
       shopifyProductStatus: product.status,
-        shopifyPublished: shopifyVisible,
+      shopifyPublished: shopifyVisible,
+      shopifyWebsiteVisible: isShopifyWebsiteVisible(product),
+      amtSalePrice,
+      shopifyPrice,
+      priceMismatch: comparePrices(amtSalePrice, shopifyPrice),
       action,
       reason,
     });
@@ -599,6 +639,10 @@ function buildRows(assets: Asset[], products: ShopifyProduct[]): SyncRow[] {
       shopifyProductTitle: product.title,
       shopifyProductStatus: product.status,
       shopifyPublished: isShopifyVisible(product),
+      shopifyWebsiteVisible: isShopifyWebsiteVisible(product),
+      amtSalePrice: null,
+      shopifyPrice: null,
+      priceMismatch: null,
       action: "missing_in_amt",
       reason: "Shopify product has no matching AMT asset number.",
     });
@@ -760,6 +804,7 @@ export async function getSyncOverview(assets: Asset[]): Promise<SyncOverview> {
     shopName: context.shop.name,
     shopDomain: context.shop.myshopifyDomain,
     publicationName: publication.name,
+    currencyCode: context.shop.currencyCode,
     summary,
     rows,
     refurbishmentWebsiteGaps: buildRefurbishmentWebsiteGaps(assets, products),

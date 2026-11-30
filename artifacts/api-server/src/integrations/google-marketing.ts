@@ -1,4 +1,8 @@
 import { aggregateGa4ReportRows } from "../lib/marketingOverviewMetrics";
+import { marketingDateRangeForRange, type MarketingRange } from "../lib/marketingDateRange";
+
+export { marketingDateRangeForRange } from "../lib/marketingDateRange";
+export type { MarketingRange } from "../lib/marketingDateRange";
 
 type GoogleAuth = { getAccessToken(): Promise<{ token: string | null }> };
 
@@ -37,7 +41,6 @@ type AdsSnapshot = {
   monthlySpend: Array<{ month: string; spend: number }>;
 };
 
-export type MarketingRange = "7d" | "30d" | "90d";
 export type MarketingDateRange = {
   key: string;
   startDate: string;
@@ -47,6 +50,7 @@ export type MarketingDateRange = {
 };
 export type MarketingPeriod = MarketingRange | MarketingDateRange;
 export type GoogleMarketingSnapshot = {
+  fetchedAt: string;
   ga4: Ga4Snapshot | null;
   ads: AdsSnapshot | null;
   seo: SearchConsoleSnapshot | null;
@@ -281,24 +285,6 @@ async function fetchGoogleAdsMonthlySpend(accessToken: string, customerId: strin
 let cache: { value: GoogleMarketingSnapshot; expiresAt: number; key: string } | null = null;
 const inFlight = new Map<string, Promise<GoogleMarketingSnapshot>>();
 
-export function marketingDateRangeForRange(range: MarketingRange): MarketingDateRange {
-  const end = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate() - 1));
-  const days = Number.parseInt(range, 10);
-  const start = new Date(end);
-  start.setUTCDate(start.getUTCDate() - days + 1);
-  const comparisonEnd = new Date(start);
-  comparisonEnd.setUTCDate(comparisonEnd.getUTCDate() - 1);
-  const comparisonStart = new Date(comparisonEnd);
-  comparisonStart.setUTCDate(comparisonStart.getUTCDate() - days + 1);
-  return {
-    key: `rolling:${range}`,
-    startDate: toIsoDate(start),
-    endDate: toIsoDate(end),
-    comparisonStartDate: toIsoDate(comparisonStart),
-    comparisonEndDate: toIsoDate(comparisonEnd),
-  };
-}
-
 export function marketingDateRangeForMonth(month: string): MarketingDateRange {
   const match = /^(\d{4})-(\d{2})$/.exec(month);
   if (!match) throw new Error("Month must use YYYY-MM format");
@@ -327,14 +313,15 @@ function resolveMarketingDateRange(period: MarketingPeriod) {
   return typeof period === "string" ? marketingDateRangeForRange(period) : period;
 }
 
-export async function fetchGoogleMarketingSnapshot(period: MarketingPeriod = "30d") {
+export async function fetchGoogleMarketingSnapshot(period: MarketingPeriod = "30d", options: { fresh?: boolean } = {}) {
   const dateRange = resolveMarketingDateRange(period);
-  if (cache && cache.key === dateRange.key && cache.expiresAt > Date.now()) return cache.value;
+  if (!options.fresh && cache && cache.key === dateRange.key && cache.expiresAt > Date.now()) return cache.value;
   const existingInFlight = inFlight.get(dateRange.key);
   if (existingInFlight) return existingInFlight;
 
   const request = Promise.allSettled([fetchGa4Snapshot(dateRange), fetchGoogleAdsSnapshot(dateRange), fetchSearchConsoleSnapshot(dateRange)]).then(([ga4Result, adsResult, seoResult]) => {
     const value: GoogleMarketingSnapshot = {
+      fetchedAt: new Date().toISOString(),
       ga4: ga4Result.status === "fulfilled" ? ga4Result.value : null,
       ads: adsResult.status === "fulfilled" ? adsResult.value : null,
       seo: seoResult.status === "fulfilled" ? seoResult.value : null,

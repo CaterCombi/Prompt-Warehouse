@@ -22,9 +22,10 @@ export function scheduleMonthlyMarketingReportSharePointUpload() {
       }, "Monthly Marketing SharePoint check failed");
     }
   };
-  void runIfDue().catch((error) => logger.error({
-    errorType: error instanceof Error ? error.name : "UnknownError",
-  }, "Startup monthly Marketing SharePoint check failed"));
+  void runIfDue().catch((error) => logger.error(
+    { errorType: error instanceof Error ? error.name : "UnknownError" },
+    "Startup monthly Marketing SharePoint check failed",
+  ));
   startDailyPolling(
     runIfDue,
     MARKETING_REPORT_TIME_ZONE,

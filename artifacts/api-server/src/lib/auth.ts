@@ -12,14 +12,25 @@ const adminPassword = requiredSecret("ADMIN_PASSWORD");
 // Changing passwords must also reject sessions issued under the old fallback credentials.
 const SESSION_VERSION = 2;
 
-const USERS: Record<string, { password: string; displayName: string }> = {
+type UserConfig = {
+  password: string;
+  displayName: string;
+  isAdmin: boolean;
+  accountsAccess: boolean;
+};
+
+const USERS: Record<string, UserConfig> = {
   manager: {
     password: managerPassword,
     displayName: "Warehouse Manager",
+    isAdmin: false,
+    accountsAccess: false,
   },
   admin: {
     password: adminPassword,
     displayName: "Administrator",
+    isAdmin: true,
+    accountsAccess: true,
   },
 };
 
@@ -27,6 +38,8 @@ export interface TokenPayload {
   id: string;
   username: string;
   displayName: string;
+  isAdmin: boolean;
+  accountsAccess: boolean;
 }
 
 export function verifyCredentials(username: string, password: string): TokenPayload | null {
@@ -36,6 +49,8 @@ export function verifyCredentials(username: string, password: string): TokenPayl
     id: username.toLowerCase(),
     username: username.toLowerCase(),
     displayName: user.displayName,
+    isAdmin: user.isAdmin,
+    accountsAccess: user.accountsAccess,
   };
 }
 
@@ -53,7 +68,15 @@ export function verifyToken(token: string): TokenPayload | null {
       typeof decoded.username !== "string" ||
       typeof decoded.displayName !== "string"
     ) return null;
-    return { id: decoded.id, username: decoded.username, displayName: decoded.displayName };
+    const username = decoded.username.toLowerCase();
+    const user = USERS[username];
+    return {
+      id: decoded.id,
+      username,
+      displayName: decoded.displayName,
+      isAdmin: user?.isAdmin ?? false,
+      accountsAccess: user?.accountsAccess ?? false,
+    };
   } catch {
     return null;
   }

@@ -6,6 +6,25 @@ import { db } from "@workspace/db";
 import { serviceDeskAssets, serviceDeskIngestionLog, serviceDeskJobs, serviceDeskProcessedFiles, serviceDeskTickets } from "@workspace/db/schema";
 import { logger } from "./logger.js";
 import { createNonOverlappingRunner } from "./serviceDeskSchedulerCore.js";
+import {
+  classifyFtpReportContent,
+  isScheduleFtpFileFresh,
+  serviceDeskFtpContentSha256,
+  serviceDeskFtpFilePath,
+  serviceDeskFtpReportFamily,
+  type FtpReportContentState,
+} from "./serviceDeskFtpReports.js";
+import { SERVICE_DESK_SCHEDULE_FRESHNESS_MS } from "./serviceDeskScheduleHealth.js";
+import {
+  date,
+  isNoActiveScheduleVisitsError,
+  parseOutstandingScheduleCsv,
+  safeScheduleCsvImportErrorMessage,
+  ScheduleCsvImportError,
+} from "./serviceDeskScheduleCsv.js";
+import { scheduleFingerprint, type ScheduleVisit } from "./serviceDeskSchedulePreview.js";
+
+export { date } from "./serviceDeskScheduleCsv.js";
 
 export const ASSET_PROPERTY_CANDIDATES = ["catercombi_asset_number", "asset_number", "caterdirect_asset_number__if_available_", "machine_details__model_number_"];
 const runWithIngestionLock = createNonOverlappingRunner();
@@ -42,11 +61,10 @@ export async function runServiceDeskHubSpotSync() {
   return result.locked ? result : { locked: false as const, hubspot: result.value };
 }
 const val = (r: Record<string, string>, keys: string[]) => { for (const k of keys) if (r[k]?.trim()) return r[k].trim(); return null; };
-export const date = (s: string | null) => { if (!s) return null; const m = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})(?:\s+(\d{1,2}):(\d{2}))?/); const d = m ? new Date(`${m[3]!.length === 2 ? "20" : ""}${m[3]}-${m[2]!.padStart(2, "0")}-${m[1]!.padStart(2, "0")}T${(m[4] ?? "00").padStart(2, "0")}:${m[5] ?? "00"}:00Z`) : new Date(s); return Number.isNaN(d.getTime()) ? null : d; };
 export const completedJobIdentity = (ref: string, completed: Date) =>
   `joblogic:completed:${ref.trim().toLowerCase()}:${completed.toISOString()}`;
 const rows = (content: Buffer) => parse(content, { columns: (h: string[]) => h.map(x => x.toLowerCase().replace(/[\s-]+/g, "_").trim()), skip_empty_lines: true, relax_column_count: true, trim: true, bom: true }) as Record<string, string>[];
-const kind = (r: Record<string, string>) => { const h = Object.keys(r); if (h.includes("asset_autoinc") && h.includes("site_id") && h.includes("service_type")) return "rental_assets"; if (h.some(x => x.includes("visit_startdate") || x.includes("visit_start") || x.includes("appointment_date"))) return "outstanding"; if (h.some(x => x.includes("job_type") || x.includes("completion"))) return "jobs"; if (h.includes("asset_id") && h.some(x => x.includes("postcode"))) return "asset_addresses"; if (h.some(x => ["asset_id", "asset_ref", "asset_reference"].includes(x))) return "assets"; return "unknown"; };
+const kind = (r: Record<string, string>) => { const h = Object.keys(r); if (h.includes("asset_autoinc") && h.includes("site_id") && h.includes("service_type")) return "rental_assets"; if (h.some(x => x.includes("visit_startdate") || x === "visit_start" || x.includes("appointment_date"))) return "outstanding"; if (h.some(x => x.includes("job_type") || x.includes("completion"))) return "jobs"; if (h.includes("asset_id") && h.some(x => x.includes("postcode"))) return "asset_addresses"; if (h.some(x => ["asset_id", "asset_ref", "asset_reference"].includes(x))) return "assets"; return "unknown"; };
 const jobRefKey = (ref: string) => ref.trim().toLowerCase().replace(/\s+/g, " ");
 export function buildJobTypeLookup(content: Buffer): Map<string, string> {
   const lookup = new Map<string, string>();
@@ -58,19 +76,18 @@ export function buildJobTypeLookup(content: Buffer): Map<string, string> {
   return lookup;
 }
 
-// JobLogic visit times are wall-clock times at UK sites, not UTC timestamps.
-function ukVisitDate(value: string | null): Date | null {
-  if (!value) return null;
-  const match = value.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?$/);
-  if (!match) return null;
-  const [, day, month, year, hour = "00", minute = "00"] = match;
-  const utc = Date.UTC(Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute));
-  const check = new Date(utc);
-  if (check.getUTCFullYear() !== Number(year) || check.getUTCMonth() !== Number(month) - 1 ||
-      check.getUTCDate() !== Number(day) || Number(hour) > 23 || Number(minute) > 59) return null;
-  const formatter = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", timeZoneName: "shortOffset" });
-  const offset = formatter.formatToParts(check).find(part => part.type === "timeZoneName")?.value === "GMT+1" ? 1 : 0;
-  return new Date(utc - offset * 3600000);
+export class SchedulePreviewConflictError extends Error {
+  constructor() {
+    super("The current schedule changed after this preview. Preview the CSV again before confirming.");
+    this.name = "SchedulePreviewConflictError";
+  }
+}
+
+export class SchedulePreviewPayloadMismatchError extends Error {
+  constructor() {
+    super("The uploaded CSV no longer matches the preview. Preview the CSV again before confirming.");
+    this.name = "SchedulePreviewPayloadMismatchError";
+  }
 }
 
 export async function importOutstandingCsv(
@@ -78,39 +95,34 @@ export async function importOutstandingCsv(
   filename: string,
   jobTypesByRef: ReadonlyMap<string, string> = new Map(),
   source: "csv_upload" | "ftps" = "csv_upload",
+  expectedPreview?: { currentFingerprint: string; incomingFingerprint: string },
+  contentSha256?: string,
 ): Promise<number> {
   try {
-  const input = rows(content);
-  const headers = Object.keys(input[0] ?? {}).length
-    ? Object.keys(input[0]!)
-    : ((parse(content, { to_line: 1, bom: true, trim: true }) as string[][])[0] ?? [])
-      .map(header => header.toLowerCase().replace(/[\s-]+/g, "_").trim());
-  if (!headers.some(h => ["appointment_date", "visit_startdate", "visit_start", "appointment", "planned_date"].includes(h)) ||
-      !headers.some(h => ["id", "job_number", "job_ref", "job_id", "reference"].includes(h))) {
-    throw new Error("The schedule CSV needs a job ID and appointment or visit start date.");
-  }
-  const scheduledJobs = input.flatMap(r => {
-    const ref = val(r, ["id", "job_number", "job_ref", "job_id", "reference"]);
-    const scheduled = ukVisitDate(val(r, ["visit_startdate", "visit_start", "appointment_date", "appointment", "planned_date"]));
-    const completed = date(val(r, ["completeddate", "completion_date", "completed_date", "date_completed"]));
-    const visitStatus = val(r, ["visit_status"])?.toLowerCase();
-    const jobStatus = val(r, ["job_status", "status"])?.toLowerCase();
-    if (!ref || !scheduled || completed ||
-        ["completed", "cancelled", "canceled"].includes(jobStatus ?? "") ||
-        ["complete", "completed", "cancelled", "canceled", "aborted"].includes(visitStatus ?? "")) return [];
-    const asset = val(r, ["job_reference", "asset_ref", "asset_number"]) ??
-      (val(r, ["job_description", "description"])?.match(/^(\d+)\s*[-–]/)?.[1] ?? null);
-    return [{
-      externalId: `joblogic:scheduled:${ref.trim().toLowerCase()}:${scheduled.toISOString()}`,
-      jobRef: ref, jobType: val(r, ["job_type"]) ?? jobTypesByRef.get(jobRefKey(ref)) ?? null,
-      assetRef: asset, site: val(r, ["job_site", "site", "customer"]),
-      engineer: val(r, ["engineer", "first_engineer", "last_engineer"]),
-      status: val(r, ["job_status", "status"]), scheduledAt: scheduled,
-      completedAt: null, sourceFile: filename,
-    }];
-  });
-  if (!scheduledJobs.length) throw new Error("The schedule CSV has no active visits with valid dates; existing bookings were kept.");
+  const scheduledJobs = parseOutstandingScheduleCsv(content, filename, jobTypesByRef);
   return await db.transaction(async tx => {
+    // Serialize snapshot replacements so a simultaneous FTP poll cannot slip
+    // between the preview freshness check and the atomic delete/insert.
+    await tx.execute(sql`select pg_advisory_xact_lock(4400440044)`);
+    const currentRows = await tx.select({
+      externalId: serviceDeskJobs.externalId,
+      jobRef: serviceDeskJobs.jobRef,
+      jobType: serviceDeskJobs.jobType,
+      assetRef: serviceDeskJobs.assetRef,
+      site: serviceDeskJobs.site,
+      engineer: serviceDeskJobs.engineer,
+      status: serviceDeskJobs.status,
+      scheduledAt: serviceDeskJobs.scheduledAt,
+    }).from(serviceDeskJobs).where(and(isNotNull(serviceDeskJobs.scheduledAt), isNull(serviceDeskJobs.completedAt)));
+    const currentVisits = currentRows.map(row => ({ ...row, scheduledAt: row.scheduledAt! })) as ScheduleVisit[];
+    if (expectedPreview) {
+      if (scheduleFingerprint(currentVisits) !== expectedPreview.currentFingerprint) {
+        throw new SchedulePreviewConflictError();
+      }
+      if (scheduleFingerprint(scheduledJobs as ScheduleVisit[]) !== expectedPreview.incomingFingerprint) {
+        throw new SchedulePreviewPayloadMismatchError();
+      }
+    }
     await tx.delete(serviceDeskJobs).where(and(isNotNull(serviceDeskJobs.scheduledAt), isNull(serviceDeskJobs.completedAt)));
     for (const job of scheduledJobs) {
       await tx.insert(serviceDeskJobs).values(job).onConflictDoUpdate({
@@ -125,20 +137,37 @@ export async function importOutstandingCsv(
       filesFound: 1,
       filesProcessed: 1,
       ticketsImported: scheduledJobs.length,
-      metadata: { kind: "outstanding", filename, rowsImported: scheduledJobs.length },
+      metadata: {
+        kind: "outstanding",
+        filename,
+        rowsImported: scheduledJobs.length,
+        ...(source === "ftps" && contentSha256 ? { contentSha256 } : {}),
+      },
     });
     return scheduledJobs.length;
   });
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    if (error instanceof SchedulePreviewConflictError || error instanceof SchedulePreviewPayloadMismatchError) {
+      throw error;
+    }
+    const message = error instanceof ScheduleCsvImportError
+      ? error.message
+      : safeScheduleCsvImportErrorMessage(error);
     await db.insert(serviceDeskIngestionLog).values({
       source,
-      status: content.length === 0 || /has no active visits/i.test(message) ? "empty" : "error",
+      status: content.length === 0 || isNoActiveScheduleVisitsError(error) ? "empty" : "error",
       filesFound: 1,
       filesProcessed: 0,
       ticketsImported: 0,
       errorMessage: message,
-      metadata: { kind: "outstanding", filename, rowsImported: 0 },
+      metadata: {
+        kind: "outstanding",
+        filename,
+        rowsImported: 0,
+        ...(error instanceof ScheduleCsvImportError && error.issueRows
+          ? { issueRows: error.issueRows }
+          : {}),
+      },
     });
     throw error;
   }
@@ -175,8 +204,14 @@ export async function ingestHubSpot() {
   }
 }
 
-async function importCsv(content: Buffer, filename: string, type: string, jobTypesByRef?: ReadonlyMap<string, string>) {
-  if (type === "outstanding") return importOutstandingCsv(content, filename, jobTypesByRef, "ftps");
+async function importCsv(
+  content: Buffer,
+  filename: string,
+  type: string,
+  jobTypesByRef?: ReadonlyMap<string, string>,
+  contentSha256?: string,
+) {
+  if (type === "outstanding") return importOutstandingCsv(content, filename, jobTypesByRef, "ftps", undefined, contentSha256);
   const input = rows(content);
   // Outstanding exports are snapshots. Replacement is performed in one DB
   // transaction after parsing has succeeded, so a bad file cannot erase the
@@ -185,7 +220,7 @@ async function importCsv(content: Buffer, filename: string, type: string, jobTyp
     let imported = 0;
   for (const r of input) {
     const ref = val(r, ["id", "job_number", "job_ref", "job_id", "reference"]); const asset = val(r, ["job_reference", "asset_ref", "job_reference_number", "equipment", "asset_number"]) ?? (val(r, ["job_description", "description"])?.match(/^(\d+)\s*[-–]/)?.[1] ?? null);
-    const scheduled = date(val(r, ["visit_startdate", "visit_start", "appointment_date", "appointment", "planned_date"])); const completed = date(val(r, ["completeddate", "completion_date", "completed_date", "date_completed", "date"]));
+    const scheduled = date(val(r, ["visit_startdate", "appointment_date", "appointment", "planned_date"])); const completed = date(val(r, ["completeddate", "completion_date", "completed_date", "date_completed", "date"]));
     if (type === "jobs" && !completed || type === "outstanding" && !scheduled) continue;
     if (type === "jobs" || type === "outstanding") {
       // JobLogic job reference is stable across exports. Filename is metadata,
@@ -235,8 +270,31 @@ async function importCsv(content: Buffer, filename: string, type: string, jobTyp
 async function downloadCsvFile(client: Client, filename: string, directory: string): Promise<Buffer> {
   const chunks: Buffer[] = [];
   const stream = new Writable({ write(chunk, _enc, cb) { chunks.push(Buffer.from(chunk)); cb(); } });
-  await client.downloadTo(stream, `${directory.replace(/\/+$/, "")}/${filename}`);
+  await client.downloadTo(stream, serviceDeskFtpFilePath(directory, filename));
   return Buffer.concat(chunks);
+}
+
+async function getProcessedFile(filename: string) {
+  const found = await db.select({
+    contentSha256: serviceDeskProcessedFiles.contentSha256,
+    processedAt: serviceDeskProcessedFiles.processedAt,
+  }).from(serviceDeskProcessedFiles)
+    .where(eq(serviceDeskProcessedFiles.filename, filename))
+    .limit(1);
+  return found[0] ?? null;
+}
+
+async function saveProcessedFile(filename: string, contentSha256: string) {
+  await db.insert(serviceDeskProcessedFiles).values({ filename, contentSha256 }).onConflictDoUpdate({
+    target: serviceDeskProcessedFiles.filename,
+    set: { contentSha256, processedAt: new Date() },
+  });
+}
+
+async function saveLegacyProcessedFileHash(filename: string, contentSha256: string) {
+  await db.update(serviceDeskProcessedFiles)
+    .set({ contentSha256 })
+    .where(eq(serviceDeskProcessedFiles.filename, filename));
 }
 
 export async function ingestFtps() {
@@ -252,24 +310,52 @@ export async function ingestFtps() {
       secure: !plaintext, ...(plaintext ? {} : { secureOptions: { rejectUnauthorized: true } }),
     });
     const files = (await client.list(ftpDirectory)).filter(f => f.type === 1 && f.name.toLowerCase().endsWith(".csv"));
-    // JobLogic generates a new filename for each daily full snapshot. Import only
-    // the newest of each report, not weeks of superseded copies on first sync.
-    const reportFamily = (name: string) => {
-      const lower = name.toLowerCase().replace(/[_\s]+/g, " ").trim();
-      if (lower.startsWith("engineer visits past 14 days + future visits")) return "outstanding jobs by engineer";
-      return ["outstanding jobs by engineer", "outstanding jobs logged today or before", "all jobs", "all sites", "all assets"]
-        .find(prefix => lower.startsWith(prefix)) ?? null;
-    };
+    // JobLogic archives each export under a UUID-suffixed name. Import only
+    // the newest report in each family, not weeks of superseded copies.
     const newest = new Map<string, (typeof files)[number]>();
+    const familyFileCounts = new Map<string, number>();
+    let unclassifiedCsvFiles = 0;
     for (const file of files) {
-      const family = reportFamily(file.name);
-      if (!family) continue;
+      const family = serviceDeskFtpReportFamily(file.name);
+      if (!family) {
+        unclassifiedCsvFiles++;
+        continue;
+      }
+      familyFileCounts.set(family, (familyFileCounts.get(family) ?? 0) + 1);
       const previous = newest.get(family);
       if (!previous || (file.modifiedAt?.getTime() ?? 0) > (previous.modifiedAt?.getTime() ?? 0)) newest.set(family, file);
     }
-    const latestEngineer = newest.get("outstanding jobs by engineer")?.name;
-    const latestAllJobs = newest.get("all jobs")?.name;
+    const inventoryCheckedAt = new Date();
+    logger.info({
+      totalCsvFiles: files.length,
+      unclassifiedCsvFiles,
+      reportFamilies: [...newest.entries()].map(([family, file]) => ({
+        family,
+        filesFound: familyFileCounts.get(family) ?? 0,
+        newestAgeMinutes: file.modifiedAt
+          ? Math.round((inventoryCheckedAt.getTime() - file.modifiedAt.getTime()) / 60_000)
+          : null,
+        ...(family === "outstanding jobs by engineer"
+          ? {
+              scheduleFresh: isScheduleFtpFileFresh(
+                file.modifiedAt,
+                inventoryCheckedAt,
+                SERVICE_DESK_SCHEDULE_FRESHNESS_MS,
+              ),
+            }
+          : {}),
+      })),
+    }, "Joblogic FTP report-family inventory");
+    const latestEngineerFile = newest.get("outstanding jobs by engineer");
+    const latestEngineer = latestEngineerFile?.name;
+    const latestAllJobsFile = newest.get("all jobs");
+    const latestAllJobs = latestAllJobsFile?.name;
     const contents = new Map<string, Buffer>();
+    const inspections = new Map<string, {
+      content: Buffer;
+      contentSha256: string;
+      state: FtpReportContentState;
+    }>();
     const readCsvFile = async (filename: string) => {
       const cached = contents.get(filename);
       if (cached) return cached;
@@ -277,45 +363,111 @@ export async function ingestFtps() {
       contents.set(filename, content);
       return content;
     };
-    const isProcessed = async (filename: string) => {
-      const found = await db.select({ id: serviceDeskProcessedFiles.id }).from(serviceDeskProcessedFiles).where(eq(serviceDeskProcessedFiles.filename, filename)).limit(1);
-      return found.length > 0;
+    const inspectFtpFile = async (file: (typeof files)[number]) => {
+      const cached = inspections.get(file.name);
+      if (cached) return cached;
+      const content = await readCsvFile(file.name);
+      const contentSha256 = serviceDeskFtpContentSha256(content);
+      const processed = await getProcessedFile(file.name);
+      const state = classifyFtpReportContent(processed, contentSha256, file.modifiedAt);
+      if (state === "legacy-unchanged") {
+        await saveLegacyProcessedFileHash(file.name, contentSha256);
+      }
+      const inspection = { content, contentSha256, state };
+      inspections.set(file.name, inspection);
+      return inspection;
     };
+    const processedFileNames = new Set(
+      (await db.select({ filename: serviceDeskProcessedFiles.filename }).from(serviceDeskProcessedFiles))
+        .map(row => row.filename),
+    );
     let refreshEngineerSchedule = false;
     let jobTypesByRef = new Map<string, string>();
     if (latestEngineer) {
-      const [engineerProcessed, allJobsProcessed, legacyScheduleTypes] = await Promise.all([
-        isProcessed(latestEngineer),
-        latestAllJobs ? isProcessed(latestAllJobs) : Promise.resolve(true),
-        db.select({ id: serviceDeskJobs.id }).from(serviceDeskJobs)
-          .where(and(
-            isNotNull(serviceDeskJobs.scheduledAt),
-            isNull(serviceDeskJobs.completedAt),
-            sql`(position(chr(10) in coalesce(${serviceDeskJobs.jobType}, '')) > 0 or position(chr(13) in coalesce(${serviceDeskJobs.jobType}, '')) > 0)`,
-          ))
-          .limit(1),
-      ]);
+      // A basic-ftp client permits only one active transfer at a time.
+      const engineerFileState = await inspectFtpFile(latestEngineerFile!);
+      const allJobsFileState = latestAllJobsFile
+        ? await inspectFtpFile(latestAllJobsFile)
+        : null;
+      const legacyScheduleTypes = await db.select({ id: serviceDeskJobs.id }).from(serviceDeskJobs)
+        .where(and(
+          isNotNull(serviceDeskJobs.scheduledAt),
+          isNull(serviceDeskJobs.completedAt),
+          sql`(position(chr(10) in coalesce(${serviceDeskJobs.jobType}, '')) > 0 or position(chr(13) in coalesce(${serviceDeskJobs.jobType}, '')) > 0)`,
+        ))
+        .limit(1);
       const needsLegacyTypeCorrection = legacyScheduleTypes.length > 0;
-      refreshEngineerSchedule = !engineerProcessed || (!!latestAllJobs && (!allJobsProcessed || needsLegacyTypeCorrection));
+      const scheduleFileIsFresh = isScheduleFtpFileFresh(
+        latestEngineerFile?.modifiedAt,
+        new Date(),
+        SERVICE_DESK_SCHEDULE_FRESHNESS_MS,
+      );
+      const scheduleContentChanged = engineerFileState.state === "new" || engineerFileState.state === "changed";
+      const allJobsContentChanged = allJobsFileState?.state === "new" || allJobsFileState?.state === "changed";
+      refreshEngineerSchedule = scheduleFileIsFresh && (
+        scheduleContentChanged || (!!latestAllJobs && (allJobsContentChanged || needsLegacyTypeCorrection))
+      );
+      if (!scheduleFileIsFresh) {
+        logger.warn("Skipped a stale Joblogic schedule file; the existing schedule was kept");
+      }
       if (needsLegacyTypeCorrection && !latestAllJobs) {
         logger.warn("Stored schedule rows contain description text as Job Type, but no All Jobs export is available to correct them");
       }
       if (refreshEngineerSchedule && latestAllJobs) {
-        const allJobsContent = await readCsvFile(latestAllJobs);
+        const allJobsContent = allJobsFileState!.content;
         jobTypesByRef = buildJobTypeLookup(allJobsContent);
         if (jobTypesByRef.size === 0) {
-          logger.warn({ filename: latestAllJobs }, "All Jobs export had no Job Type values for the outstanding-job lookup");
+          logger.warn("All Jobs export had no Job Type values for the outstanding-job lookup");
         }
       }
     }
     for (const file of files) {
-      const family = reportFamily(file.name);
+      const family = serviceDeskFtpReportFamily(file.name);
       if (family && newest.get(family)?.name !== file.name) continue;
+      if (!family && file.name.toLowerCase().startsWith("outstanding jobs by engineer")) {
+        logger.warn("Skipped an FTP schedule report with an unsupported filename");
+        continue;
+      }
+      if (!family && processedFileNames.has(file.name)) continue;
       if (family === "outstanding jobs logged today or before" && latestEngineer) continue;
       const refreshThisEngineerSchedule = file.name === latestEngineer && refreshEngineerSchedule;
-      if (await isProcessed(file.name) && !refreshThisEngineerSchedule) continue;
-       const content = await readCsvFile(file.name); const parsed = rows(content); const first = parsed[0] ?? Object.fromEntries(((parse(content, { to_line: 1, bom: true, trim: true }) as string[][])[0] ?? []).map(header => [header.toLowerCase().replace(/[\s-]+/g, "_").trim(), ""])); const detectedType = kind(first); const normalizedName = file.name.toLowerCase().replace(/[_\s]+/g, " ").trim(); const isOutstandingReport = normalizedName.startsWith("outstanding jobs by engineer") || normalizedName.startsWith("outstanding jobs logged today or before") || normalizedName.startsWith("engineer visits past 14 days + future visits"); const type = detectedType === "unknown" && isOutstandingReport ? "outstanding" : detectedType; if (type === "unknown") { logger.warn({ filename: file.name }, "Skipping unknown FTPS CSV type"); continue; } const imported = await importCsv(content, file.name, type, refreshThisEngineerSchedule ? jobTypesByRef : undefined);
-      await db.insert(serviceDeskProcessedFiles).values({ filename: file.name }).onConflictDoNothing(); filesProcessed++; logger.info({ filename: file.name, imported }, "FTPS file imported");
+      if (file.name === latestEngineer && !isScheduleFtpFileFresh(
+        file.modifiedAt,
+        new Date(),
+        SERVICE_DESK_SCHEDULE_FRESHNESS_MS,
+      )) continue;
+      const fileState = await inspectFtpFile(file);
+      if ((fileState.state === "unchanged" || fileState.state === "legacy-unchanged") && !refreshThisEngineerSchedule) continue;
+
+      const parsed = rows(fileState.content);
+      const first = parsed[0] ?? Object.fromEntries(
+        ((parse(fileState.content, { to_line: 1, bom: true, trim: true }) as string[][])[0] ?? [])
+          .map(header => [header.toLowerCase().replace(/[\s-]+/g, "_").trim(), ""]),
+      );
+      const detectedType = kind(first);
+      const isOutstandingReport = family === "outstanding jobs by engineer"
+        || family === "outstanding jobs logged today or before";
+      const type = detectedType === "unknown" && isOutstandingReport ? "outstanding" : detectedType;
+      if (type === "unknown") {
+        logger.warn({ reportFamily: family ?? "unsupported" }, "Skipping unknown FTP CSV type");
+        continue;
+      }
+      if (type === "outstanding" && !isOutstandingReport) {
+        logger.warn("Skipped an FTP schedule report with an unsupported filename");
+        continue;
+      }
+
+      const imported = await importCsv(
+        fileState.content,
+        file.name,
+        type,
+        refreshThisEngineerSchedule ? jobTypesByRef : undefined,
+        type === "outstanding" ? fileState.contentSha256 : undefined,
+      );
+      await saveProcessedFile(file.name, fileState.contentSha256);
+      processedFileNames.add(file.name);
+      filesProcessed++;
+      logger.info({ reportFamily: family ?? type, imported }, "FTP report imported");
     }
     // Enrich imported postcodes through the public bulk geocoder when source
     // exports do not contain coordinates. This is best-effort and never blocks
@@ -328,7 +480,25 @@ export async function ingestFtps() {
         for (const item of payload.result ?? []) if (item.result) await db.update(serviceDeskAssets).set({ latitude: String(item.result.latitude), longitude: String(item.result.longitude) }).where(eq(serviceDeskAssets.postcode, item.query));
       } catch (geocodeError) { logger.warn({ error: geocodeError }, "Postcode enrichment failed"); }
     }
-    await db.insert(serviceDeskIngestionLog).values({ source: "ftps", status: error ? "partial" : "success", filesFound: files.length, filesProcessed, errorMessage: error });
+    await db.insert(serviceDeskIngestionLog).values({
+      source: "ftps",
+      status: error ? "partial" : "success",
+      filesFound: files.length,
+      filesProcessed,
+      errorMessage: error,
+      metadata: { kind: "ftp_poll" },
+    });
     return { filesFound: files.length, filesProcessed, error };
-  } catch (e) { error = e instanceof Error ? e.message : String(e); logger.error({ error }, "FTPS ingestion failed"); await db.insert(serviceDeskIngestionLog).values({ source: "ftps", status: "error", filesProcessed, errorMessage: error }); return { filesFound: 0, filesProcessed, error }; } finally { client.close(); }
+  } catch (e) {
+    error = e instanceof Error ? e.message : String(e);
+    logger.error({ error }, "FTPS ingestion failed");
+    await db.insert(serviceDeskIngestionLog).values({
+      source: "ftps",
+      status: "error",
+      filesProcessed,
+      errorMessage: error,
+      metadata: { kind: "ftp_poll" },
+    });
+    return { filesFound: 0, filesProcessed, error };
+  } finally { client.close(); }
 }

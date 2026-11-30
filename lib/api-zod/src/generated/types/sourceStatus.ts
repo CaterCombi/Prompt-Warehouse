@@ -12,4 +12,6 @@ export interface SourceStatus {
   label: string;
   status: SourceStatusStatus;
   lastSynced: string;
+  /** Latest date included in the source's reporting window, when known. */
+  dataThrough?: string;
 }
