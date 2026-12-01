@@ -485,7 +485,7 @@ router.get("/upcoming-jobs", async (req, res) => {
   try {
     const from = new Date(); from.setHours(0, 0, 0, 0); const to = new Date(from.getTime() + 7 * 86400000);
     const rows = await db.select().from(serviceDeskJobs).where(and(gte(serviceDeskJobs.scheduledAt, from), lt(serviceDeskJobs.scheduledAt, to))).orderBy(serviceDeskJobs.scheduledAt);
-    res.json(rows.map(r => ({ jobRef: r.jobRef, jobType: canonicalServiceDeskJobType(r.jobType), site: r.site, assetRef: r.assetRef, engineer: r.engineer, status: r.status, scheduledDate: r.scheduledAt?.toISOString() })));
+    res.json(rows.map(r => ({ jobRef: r.jobRef, jobType: canonicalServiceDeskJobType(r.jobType, r.jobRef), site: r.site, assetRef: r.assetRef, engineer: r.engineer, status: r.status, scheduledDate: r.scheduledAt?.toISOString() })));
   } catch (error) { req.log.error({ error }, "Service Desk upcoming jobs failed"); res.status(500).json({ error: "Failed to load upcoming jobs" }); }
 });
 

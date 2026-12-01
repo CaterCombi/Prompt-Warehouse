@@ -45,10 +45,19 @@ const aliases = new Map<string, ServiceDeskJobTypeCategory>([
  * Keeps the Joblogic value in storage, while presenting every historical and
  * current value as one of the eight approved Service Desk chart categories.
  */
-export function canonicalServiceDeskJobType(jobType: string | null): ServiceDeskJobTypeCategory {
+export function canonicalServiceDeskJobType(
+  jobType: string | null,
+  jobRef?: string | null,
+): ServiceDeskJobTypeCategory {
   const value = jobType?.trim() ?? "";
   const normalized = key(value);
-  if (!normalized) return "Rental repair";
+  if (!normalized) {
+    // Joblogic installation references can lack a matching All Jobs type when
+    // that report has not yet refreshed. In this feed, INST references are
+    // Rental Installation jobs; do not mislabel them as repairs.
+    if (/^INST/i.test(jobRef?.trim() ?? "")) return "Rental installation";
+    return "Rental repair";
+  }
 
   const exact = aliases.get(normalized);
   if (exact) return exact;
