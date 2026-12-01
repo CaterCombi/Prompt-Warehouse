@@ -19,6 +19,7 @@ export type MonthlyServiceDeskReport = {
   generatedAt: string;
   source: {
     status: "fresh" | "stale" | "missing";
+    source: "joblogic_ftp" | "manual_upload" | null;
     filename: string | null;
     modifiedAt: string | null;
     observedAt: string | null;
@@ -151,7 +152,7 @@ function readFreshness(
   now: Date,
 ): MonthlyServiceDeskReport["source"] {
   if (!record) {
-    return { status: "missing", filename: null, modifiedAt: null, observedAt: null, ageDays: null };
+    return { status: "missing", source: null, filename: null, modifiedAt: null, observedAt: null, ageDays: null };
   }
   const metadata = record.metadata && typeof record.metadata === "object"
     ? record.metadata as Record<string, unknown>
@@ -159,6 +160,7 @@ function readFreshness(
   if (metadata.status === "missing") {
     return {
       status: "missing",
+      source: metadata.source === "manual_upload" ? "manual_upload" : "joblogic_ftp",
       filename: null,
       modifiedAt: null,
       observedAt: record.createdAt.toISOString(),
@@ -172,6 +174,7 @@ function readFreshness(
   if (!filename || !sourceModifiedAt || !Number.isFinite(sourceModifiedAt.getTime())) {
     return {
       status: "missing",
+      source: metadata.source === "manual_upload" ? "manual_upload" : "joblogic_ftp",
       filename,
       modifiedAt: null,
       observedAt: record.createdAt.toISOString(),
@@ -186,6 +189,7 @@ function readFreshness(
   const ageDays = (now.getTime() - sourceModifiedAt.getTime()) / DAY_MS;
   return {
     status: ageDays > maxAgeDays ? "stale" : "fresh",
+    source: metadata.source === "manual_upload" ? "manual_upload" : "joblogic_ftp",
     filename,
     modifiedAt: sourceModifiedAt.toISOString(),
     observedAt: record.createdAt.toISOString(),
@@ -263,7 +267,9 @@ export function buildMonthlyServiceDeskReport(
     "Installations, services, and repairs are grouped from Joblogic job-type text; the original type is retained in the breakdown.",
     "The serviced-assets list includes assets linked to completed service or repair jobs. Missing asset references are not inferred.",
     source.status === "fresh"
-      ? `The newest All Jobs report was ${Math.max(0, source.ageDays!).toFixed(1)} days old when this report was generated.`
+      ? source.source === "manual_upload"
+        ? `The newest All Jobs data was uploaded manually and received ${Math.max(0, source.ageDays!).toFixed(1)} days before this report was generated.`
+        : `The newest All Jobs report was ${Math.max(0, source.ageDays!).toFixed(1)} days old when this report was generated.`
       : source.status === "stale"
         ? "The newest All Jobs report is stale; this preview must not be used as a complete monthly result."
         : "No successful All Jobs freshness observation is available; this preview may not contain the complete month.",

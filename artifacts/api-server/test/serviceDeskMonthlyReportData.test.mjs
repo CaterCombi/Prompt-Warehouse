@@ -95,6 +95,7 @@ test("monthly totals use distinct completed jobs and assets, with raw types reta
   assert.equal(report.totals.otherJobs, 1);
   assert.equal(report.totals.distinctServiceAssets, 1);
   assert.equal(report.source.status, "fresh");
+  assert.equal(report.source.source, "joblogic_ftp");
   assert.equal(report.jobs.find((job) => job.jobRef === "100")?.completedAt, "2026-10-31T23:30:00.000Z");
   assert.deepEqual(report.assets[0].jobRefs, ["100", "103"]);
   assert.equal(report.assets[0].assetRef, "123");
@@ -111,4 +112,21 @@ test("stale Joblogic freshness stays visible in the report data", () => {
   );
   assert.equal(report.source.status, "stale");
   assert.match(report.notes.at(-1), /stale/i);
+});
+
+test("manual All Jobs freshness is identified as a received upload", () => {
+  const report = buildMonthlyServiceDeskReport(
+    "2026-10",
+    jobRows,
+    {
+      ...freshSource,
+      metadata: {
+        ...freshSource.metadata,
+        source: "manual_upload",
+      },
+    },
+    generatedAt,
+  );
+  assert.equal(report.source.source, "manual_upload");
+  assert.match(report.notes.at(-1), /uploaded manually/i);
 });

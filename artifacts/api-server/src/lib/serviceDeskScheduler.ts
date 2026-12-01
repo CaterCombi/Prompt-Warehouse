@@ -82,7 +82,7 @@ async function recordMonthlyAllJobsReportObservation(
   await db.insert(serviceDeskIngestionLog).values({
     source: "joblogic_all_jobs",
     status: observation.status,
-    metadata: { kind: "monthly_all_jobs_report", ...observation },
+    metadata: { kind: "monthly_all_jobs_report", source: "joblogic_ftp", ...observation },
     createdAt: observedAt,
   });
 }

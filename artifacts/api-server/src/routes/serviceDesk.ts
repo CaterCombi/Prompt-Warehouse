@@ -15,6 +15,7 @@ import {
   assessAllJobsReportFreshness,
   validateAllJobsReportMaxAgeDays,
 } from "../lib/joblogicAllJobsReportCore.js";
+import { prepareManualAllJobsReportObservation } from "../lib/serviceDeskManualAllJobsImportCore.js";
 import {
   getJoblogicAllJobsReportAgeSetting,
   saveJoblogicAllJobsReportAgeSetting,
@@ -292,6 +293,7 @@ router.get("/summary", async (req, res) => {
       modifiedAt: string | null;
       ageDays: number | null;
       status: "missing" | "fresh" | "stale";
+      source: "joblogic_ftp" | "manual_upload";
     }[] = [];
     for (const record of monthlyReportRecords) {
       const metadata = record.metadata as Record<string, unknown> | null;
@@ -302,6 +304,7 @@ router.get("/summary", async (req, res) => {
           modifiedAt: null,
           ageDays: null,
           status: "missing",
+          source: metadata?.source === "manual_upload" ? "manual_upload" : "joblogic_ftp",
         });
         continue;
       }
@@ -316,6 +319,7 @@ router.get("/summary", async (req, res) => {
           modifiedAt: new Date(metadata.sourceModifiedAt).toISOString(),
           ageDays: metadata.ageDays,
           status,
+          source: metadata.source === "manual_upload" ? "manual_upload" : "joblogic_ftp",
         });
       }
     }
@@ -326,6 +330,7 @@ router.get("/summary", async (req, res) => {
     const recordedFilename = monthlyReportMetadata?.filename;
     const monthlyReportObservedAt = monthlyReportMetadata?.observedAt;
     let monthlyReportStatus: "never" | "missing" | "fresh" | "stale" = "never";
+    let monthlyReportSource: "joblogic_ftp" | "manual_upload" | null = null;
     let monthlyReportAgeDays: number | null = null;
     let monthlyReportModifiedAt: string | null = null;
     let monthlyReportFilename: string | null = null;
@@ -340,12 +345,18 @@ router.get("/summary", async (req, res) => {
         : monthlyReportRecord.createdAt.toISOString();
       if (recordedReportStatus === "missing") {
         monthlyReportStatus = "missing";
+        monthlyReportSource = monthlyReportMetadata?.source === "manual_upload"
+          ? "manual_upload"
+          : "joblogic_ftp";
       } else if ((recordedReportStatus === "fresh" || recordedReportStatus === "stale")
         && typeof recordedFilename === "string"
         && typeof recordedModifiedAt === "string"
         && Number.isFinite(Date.parse(recordedModifiedAt))) {
         monthlyReportFilename = recordedFilename;
         monthlyReportModifiedAt = new Date(recordedModifiedAt).toISOString();
+        monthlyReportSource = monthlyReportMetadata?.source === "manual_upload"
+          ? "manual_upload"
+          : "joblogic_ftp";
         const freshness = assessAllJobsReportFreshness(
           new Date(monthlyReportModifiedAt),
           now,
@@ -429,6 +440,7 @@ router.get("/summary", async (req, res) => {
       consecutiveSchedulePollFailures: scheduleHealth.consecutivePollFailures,
       lastSchedulePollFailureAt: scheduleHealth.lastPollFailureAt?.toISOString() ?? null,
       monthlyAllJobsReportStatus: monthlyReportStatus,
+      monthlyAllJobsReportSource: monthlyReportSource,
       monthlyAllJobsReportFilename: monthlyReportFilename,
       monthlyAllJobsReportModifiedAt: monthlyReportModifiedAt,
       monthlyAllJobsReportAgeDays: monthlyReportAgeDays,
@@ -694,5 +706,120 @@ router.post("/upload-csv", text({ type: ["text/csv", "text/plain"], limit: "25mb
     res.status(400).json({ error: message });
   }
 });
+
+router.post(
+  "/upload-current-all-jobs",
+  requireManager,
+  text({ type: ["text/csv", "text/plain"], limit: "25mb" }),
+  async (req, res): Promise<void> => {
+    const uploadedFilename = textValue(req.query.filename) ?? "";
+    const body = typeof req.body === "string" ? req.body : "";
+    if (!body.trim()) {
+      res.status(400).json({ error: "A non-empty Joblogic All Jobs CSV is required." });
+      return;
+    }
+    if (Buffer.byteLength(body, "utf8") > 25 * 1024 * 1024) {
+      res.status(413).json({ error: "CSV exceeds the 25MB upload limit" });
+      return;
+    }
+
+    try {
+      const ageSetting = await getJoblogicAllJobsReportAgeSetting();
+      const receivedAt = new Date();
+      const prepared = prepareManualAllJobsReportObservation(
+        uploadedFilename,
+        receivedAt,
+        ageSetting.maxAgeDays,
+      );
+      const records = parse(body, {
+        columns: (headers: string[]) => headers.map(h => h.trim().toLowerCase().replace(/[\s-]+/g, "_")),
+        skip_empty_lines: true,
+        relax_column_count: false,
+        bom: true,
+        trim: true,
+      }) as Record<string, string>[];
+      const headers = records.length
+        ? Object.keys(records[0]!)
+        : ((parse(body, { to_line: 1, bom: true, trim: true }) as string[][])[0] ?? [])
+          .map(header => header.trim().toLowerCase().replace(/[\s-]+/g, "_"));
+      const pick = (names: string[]) => names.find(name => headers.includes(name));
+      const jobColumn = pick(["job_number", "job_ref", "job_id", "reference"]);
+      const completedColumn = pick(["completeddate", "completion_date", "completed_date", "date_completed"]);
+      if (!jobColumn || !completedColumn) {
+        res.status(400).json({ error: "Only Joblogic All Jobs CSV exports are supported." });
+        return;
+      }
+      const rows = records.flatMap(record => {
+        const completedAt = parseJobLogicDate(textValue(record[completedColumn]));
+        const jobRef = textValue(record[jobColumn]);
+        if (!completedAt || !jobRef) return [];
+        return [{
+          externalId: completedJobIdentity(jobRef, completedAt),
+          jobRef,
+          completedAt,
+          jobType: textValue(record.job_type),
+          assetRef: textValue(record.job_reference ?? record.asset_ref ?? record.asset_reference ?? record.asset_number ?? record.equipment),
+          site: textValue(record.job_site ?? record.site ?? record.customer),
+          engineer: textValue(record.last_engineer ?? record.first_engineer ?? record.engineer ?? record.completed_by),
+          status: textValue(record.job_status ?? record.status),
+          sourceFile: prepared.filename,
+        }];
+      });
+      if (!rows.length) {
+        res.status(400).json({ error: "No completed jobs with valid dates and references were found." });
+        return;
+      }
+
+      const rowsImported = await db.transaction(async tx => {
+        let imported = 0;
+        for (const row of rows) {
+          const result = await tx.insert(serviceDeskJobs).values(row).onConflictDoUpdate({
+            target: serviceDeskJobs.externalId,
+            set: {
+              jobRef: row.jobRef,
+              jobType: row.jobType,
+              assetRef: row.assetRef,
+              site: row.site,
+              engineer: row.engineer,
+              status: row.status,
+              completedAt: row.completedAt,
+              sourceFile: row.sourceFile,
+              ingestedAt: receivedAt,
+            },
+          }).returning({ id: serviceDeskJobs.id });
+          imported += result.length;
+        }
+        await tx.insert(serviceDeskIngestionLog).values({
+          source: "joblogic_all_jobs",
+          status: prepared.observation.status,
+          filesFound: 1,
+          filesProcessed: 1,
+          ticketsImported: imported,
+          metadata: {
+            kind: "monthly_all_jobs_report",
+            source: prepared.source,
+            uploadedFilename: prepared.uploadedFilename,
+            ...prepared.observation,
+          },
+          createdAt: receivedAt,
+        });
+        return imported;
+      });
+
+      res.json({
+        filename: prepared.filename,
+        rowsImported,
+        monthlyAllJobsReportStatus: prepared.observation.status,
+        receivedAt: prepared.receivedAt,
+      });
+    } catch (error) {
+      req.log.warn({ errorType: error instanceof Error ? error.name : "UnknownError" }, "Manual Joblogic All Jobs upload rejected");
+      const message = error instanceof Error && /Joblogic All Jobs CSV/.test(error.message)
+        ? error.message
+        : "CSV could not be imported. Check its Joblogic headers, dates and quoting.";
+      res.status(400).json({ error: message });
+    }
+  },
+);
 
 export default router;

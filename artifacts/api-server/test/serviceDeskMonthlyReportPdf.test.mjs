@@ -14,6 +14,7 @@ const report = {
   generatedAt: "2026-11-02T09:00:00.000Z",
   source: {
     status: "fresh",
+    source: "joblogic_ftp",
     filename: "All Jobs_2026-10.csv",
     modifiedAt: "2026-10-31T16:00:00.000Z",
     observedAt: "2026-11-01T09:00:00.000Z",
@@ -57,7 +58,18 @@ test("Service Desk PDF escapes Joblogic text and shows its source status", () =>
   assert.ok(html.includes("&lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt;"));
   assert.equal(html.includes("<script>alert('x')</script>"), false);
   assert.match(html, /Fresh All Jobs source/);
+  assert.match(html, /Joblogic FTP/);
   assert.match(html, /Assets serviced or repaired/);
+});
+
+test("Service Desk PDF labels manual source dates as received, not modified", () => {
+  const html = buildMonthlyServiceDeskReportHtml({
+    ...report,
+    source: { ...report.source, source: "manual_upload" },
+  });
+  assert.match(html, /Manual upload/);
+  assert.match(html, /received 31 Oct 2026/);
+  assert.doesNotMatch(html, /All Jobs_2026-10\.csv · modified/);
 });
 
 test("monthly Service Desk PDF contains extractable report data on A4", async () => {

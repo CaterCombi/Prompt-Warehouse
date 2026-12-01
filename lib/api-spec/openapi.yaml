@@ -354,6 +354,14 @@ paths:
       parameters: [{name: filename, in: query, required: true, schema: {type: string}}, {name: kind, in: query, required: false, schema: {type: string, enum: [completed, outstanding], default: completed}}]
       requestBody: {required: true, content: {text/csv: {schema: {type: string}}}}
       responses: {"200": {description: Imported, content: {application/json: {schema: {$ref: "#/components/schemas/ServiceDeskUploadResult"}}}}}
+  /service-desk/upload-current-all-jobs:
+    post:
+      operationId: uploadCurrentServiceDeskAllJobs
+      tags: [service-desk]
+      security: [{ bearerAuth: [] }]
+      parameters: [{name: filename, in: query, required: true, schema: {type: string}}]
+      requestBody: {required: true, content: {text/csv: {schema: {type: string}}}}
+      responses: {"200": {description: Imported current All Jobs report, content: {application/json: {schema: {$ref: "#/components/schemas/ServiceDeskCurrentAllJobsUploadResult"}}}}}
   /service-desk/cost-estimates:
     get:
       operationId: getServiceDeskCostEstimates
@@ -2008,7 +2016,7 @@ components:
     ServiceDeskSummary:
       type: object
       additionalProperties: true
-      required: [openTicketsNow, ticketsThisMonth, jobsThisMonth, activeDaysThisMonth, lastSyncedAt, lastSyncStatus, lastSyncError, outstandingJobsLastUpdatedAt, lastScheduleImportAt, lastScheduleImportRows, lastScheduleImportStatus, lastScheduleImportError, lastScheduleImportFreshness, lastScheduleImportFreshnessWindowHours, lastSchedulePollAt, lastSchedulePollStatus, consecutiveSchedulePollFailures, lastSchedulePollFailureAt, monthlyAllJobsReportStatus, monthlyAllJobsReportFilename, monthlyAllJobsReportModifiedAt, monthlyAllJobsReportAgeDays, monthlyAllJobsReportMaxAgeDays, monthlyAllJobsReportObservedAt, monthlyAllJobsReportCheckStatus, monthlyAllJobsReportCheckAt, monthlyAllJobsReportHistory]
+      required: [openTicketsNow, ticketsThisMonth, jobsThisMonth, activeDaysThisMonth, lastSyncedAt, lastSyncStatus, lastSyncError, outstandingJobsLastUpdatedAt, lastScheduleImportAt, lastScheduleImportRows, lastScheduleImportStatus, lastScheduleImportError, lastScheduleImportFreshness, lastScheduleImportFreshnessWindowHours, lastSchedulePollAt, lastSchedulePollStatus, consecutiveSchedulePollFailures, lastSchedulePollFailureAt, monthlyAllJobsReportStatus, monthlyAllJobsReportSource, monthlyAllJobsReportFilename, monthlyAllJobsReportModifiedAt, monthlyAllJobsReportAgeDays, monthlyAllJobsReportMaxAgeDays, monthlyAllJobsReportObservedAt, monthlyAllJobsReportCheckStatus, monthlyAllJobsReportCheckAt, monthlyAllJobsReportHistory]
       properties:
         openTicketsNow: {type: integer}
         ticketsThisMonth: {type: integer}
@@ -2039,6 +2047,9 @@ components:
           type: string
           description: Freshness of the latest observed monthly Joblogic All Jobs export.
           enum: [never, missing, fresh, stale]
+        monthlyAllJobsReportSource:
+          type: [string, "null"]
+          enum: [joblogic_ftp, manual_upload, null]
         monthlyAllJobsReportFilename: {type: [string, "null"]}
         monthlyAllJobsReportModifiedAt: {type: [string, "null"], format: date-time}
         monthlyAllJobsReportAgeDays: {type: [number, "null"]}
@@ -2054,11 +2065,12 @@ components:
           items: {$ref: "#/components/schemas/MonthlyAllJobsReportHistoryEntry"}
     MonthlyAllJobsReportHistoryEntry:
       type: object
-      required: [filename, modifiedAt, ageDays, status]
+      required: [filename, modifiedAt, ageDays, status, source]
       properties:
         filename: {type: [string, "null"]}
         modifiedAt: {type: [string, "null"], format: date-time}
         ageDays: {type: [number, "null"]}
+        source: {type: string, enum: [joblogic_ftp, manual_upload]}
         status:
           type: string
           enum: [missing, fresh, stale]
@@ -2213,6 +2225,14 @@ components:
         filename: {type: string}
         rowsImported: {type: integer}
         kind: {type: string}
+    ServiceDeskCurrentAllJobsUploadResult:
+      type: object
+      required: [filename, rowsImported, monthlyAllJobsReportStatus, receivedAt]
+      properties:
+        filename: {type: string}
+        rowsImported: {type: integer}
+        monthlyAllJobsReportStatus: {type: string, enum: [fresh, stale]}
+        receivedAt: {type: string, format: date-time}
     ServiceDeskCostComponents:
       type: object
       additionalProperties: true

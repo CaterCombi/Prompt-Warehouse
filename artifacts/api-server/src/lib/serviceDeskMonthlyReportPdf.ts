@@ -66,8 +66,9 @@ function reportHtml(report: MonthlyServiceDeskReport): string {
     </tr>`).join("");
   const notes = report.notes.map((note) => `<li>${escapeHtml(note)}</li>`).join("");
   const sourceDetails = report.source.filename
-    ? `${report.source.filename} · modified ${displayDate(report.source.modifiedAt ?? "")}${report.source.ageDays === null ? "" : ` · ${report.source.ageDays.toFixed(1)} days old`}`
+    ? `${report.source.filename} · ${report.source.source === "manual_upload" ? "received" : "modified"} ${displayDate(report.source.modifiedAt ?? "")}${report.source.ageDays === null ? "" : ` · ${report.source.ageDays.toFixed(1)} days old`}`
     : "No successful All Jobs freshness observation is available.";
+  const sourceTypeLabel = report.source.source === "manual_upload" ? "Manual upload" : "Joblogic FTP";
 
   return `<!doctype html>
   <html lang="en">
@@ -120,7 +121,7 @@ function reportHtml(report: MonthlyServiceDeskReport): string {
       <section>
         <h2>Joblogic data coverage</h2>
         <div class="source ${escapeHtml(report.source.status)}">
-          <strong>${escapeHtml(sourceLabel)} All Jobs source</strong><br>
+          <strong>${escapeHtml(sourceLabel)} All Jobs source · ${escapeHtml(sourceTypeLabel)}</strong><br>
           ${escapeHtml(sourceDetails)}
         </div>
       </section>
