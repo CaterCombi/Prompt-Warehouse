@@ -15,6 +15,7 @@ import {
 import { sendGoCardlessTeamsAlert } from "../integrations/teamsAlerts.js";
 import { logger } from "./logger.js";
 import { classifyGoCardlessAlert } from "./gocardlessCore.js";
+import { resolveGoCardlessAlertCustomerId } from "./gocardlessAlertCustomerCore.js";
 import {
   createGoCardlessAlert,
   getCustomerById,
@@ -33,6 +34,7 @@ import {
   upsertGoCardlessMandates,
   upsertGoCardlessPayments,
   upsertGoCardlessSubscriptions,
+  updateGoCardlessEventCustomer,
 } from "./gocardlessStore.js";
 
 type EventRow = {
@@ -79,17 +81,35 @@ async function matchCustomerToHubSpot(rawCustomer: Record<string, unknown>) {
   }
 }
 
-async function ensureEventCustomer(event: EventRow): Promise<string | null> {
-  const customerId = event.customerId ?? readLink(event, "customer");
+export async function ensureGoCardlessCustomerRecord(customerId: string | null) {
   if (!customerId) return null;
-  if (await getCustomerById(customerId)) return customerId;
+  const existing = await getCustomerById(customerId);
+  if (existing) return existing;
   try {
     const raw = await findGoCardlessResource("customers", customerId);
     const customer = await matchCustomerToHubSpot(raw);
-    if (customer) await upsertGoCardlessCustomers([customer]);
+    if (!customer) return null;
+    await upsertGoCardlessCustomers([customer]);
+    return await getCustomerById(customerId);
   } catch (error) {
-    logGoCardlessSchedulerFailure("GET /customers/{id}", error);
+    logger.warn({
+      upstream: "gocardless",
+      operation: "alert_customer_lookup",
+      errorType: error instanceof Error ? error.name : "UnknownError",
+    }, "GoCardless customer could not be loaded for an alert");
+    return null;
   }
+}
+
+async function ensureEventCustomer(event: EventRow): Promise<string | null> {
+  if (event.resourceType === "customers") {
+    return event.customerId ?? readLink(event, "customer");
+  }
+  const customerId = await resolveGoCardlessAlertCustomerId(event, findGoCardlessResource);
+  if (!customerId) return null;
+  await ensureGoCardlessCustomerRecord(customerId);
+  await updateGoCardlessEventCustomer(event.id, customerId);
+  event.customerId = customerId;
   return customerId;
 }
 
@@ -158,6 +178,7 @@ async function handleMandateEvent(event: EventRow, customerId: string | null): P
   if (!mandate) return;
   await upsertGoCardlessMandates([mandate]);
   const linkedCustomerId = customerId ?? mandate.customerId;
+  await ensureGoCardlessCustomerRecord(linkedCustomerId);
   const classification = classifyGoCardlessAlert("mandates", event.action);
   if (classification?.kind === "mandate_active" && mandate.status === "active") {
     const name = linkedCustomerId ? await customerName(linkedCustomerId) : "GoCardless customer";
@@ -269,6 +290,7 @@ async function handleSubscriptionEvent(event: EventRow, customerId: string | nul
     }
     linkedCustomerId = mandate?.customerId ?? null;
   }
+  await ensureGoCardlessCustomerRecord(linkedCustomerId);
   await createAlert(
     event,
     "amber",

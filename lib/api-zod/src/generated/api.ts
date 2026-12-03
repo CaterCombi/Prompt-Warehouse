@@ -1431,6 +1431,7 @@ export const GetDirectDebitsOverviewResponse = zod.object({
   "customerId": zod.string().nullable(),
   "customerName": zod.string().nullable(),
   "hubspotCompanyId": zod.string().nullable(),
+  "hubspotCompanyName": zod.string().nullable(),
   "createdAt": zod.coerce.date(),
   "acknowledgedBy": zod.string().nullable(),
   "acknowledgedAt": zod.coerce.date().nullable(),
@@ -1493,6 +1494,7 @@ export const GetDirectDebitsAlertsResponse = zod.object({
   "customerId": zod.string().nullable(),
   "customerName": zod.string().nullable(),
   "hubspotCompanyId": zod.string().nullable(),
+  "hubspotCompanyName": zod.string().nullable(),
   "createdAt": zod.coerce.date(),
   "acknowledgedBy": zod.string().nullable(),
   "acknowledgedAt": zod.coerce.date().nullable(),
@@ -1528,6 +1530,30 @@ export const AcknowledgeDirectDebitsAlertResponse = zod.object({
   "customerId": zod.string().nullable(),
   "customerName": zod.string().nullable(),
   "hubspotCompanyId": zod.string().nullable(),
+  "hubspotCompanyName": zod.string().nullable(),
+  "createdAt": zod.coerce.date(),
+  "acknowledgedBy": zod.string().nullable(),
+  "acknowledgedAt": zod.coerce.date().nullable(),
+  "acknowledgementNote": zod.string().nullable()
+})
+
+/**
+ * @summary Resolve customer details for an alert
+ */
+export const ResolveDirectDebitsAlertCustomerParams = zod.object({
+  "alertId": zod.coerce.number().min(1)
+})
+
+export const ResolveDirectDebitsAlertCustomerResponse = zod.object({
+  "id": zod.number(),
+  "eventId": zod.string(),
+  "severity": zod.enum(['red', 'amber', 'green']),
+  "title": zod.string(),
+  "message": zod.string(),
+  "customerId": zod.string().nullable(),
+  "customerName": zod.string().nullable(),
+  "hubspotCompanyId": zod.string().nullable(),
+  "hubspotCompanyName": zod.string().nullable(),
   "createdAt": zod.coerce.date(),
   "acknowledgedBy": zod.string().nullable(),
   "acknowledgedAt": zod.coerce.date().nullable(),

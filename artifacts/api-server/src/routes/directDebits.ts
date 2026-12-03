@@ -4,6 +4,8 @@ import {
   AcknowledgeDirectDebitsAlertBody,
   AcknowledgeDirectDebitsAlertParams,
   AcknowledgeDirectDebitsAlertResponse,
+  ResolveDirectDebitsAlertCustomerParams,
+  ResolveDirectDebitsAlertCustomerResponse,
   GetDirectDebitsAlertsQueryParams,
   GetDirectDebitsAlertsResponse,
   GetDirectDebitsCustomersQueryParams,
@@ -38,6 +40,7 @@ import { requireAccounts } from "../middlewares/requireAccounts.js";
 import { requireAuth } from "../middlewares/requireAuth.js";
 import {
   GoCardlessIntegrationError,
+  findGoCardlessResource,
   getGoCardlessEnvironment,
   isGoCardlessConfigured,
   isGoCardlessWebhookConfigured,
@@ -48,7 +51,9 @@ import {
   HubSpotAccountsError,
   searchHubSpotCompanies,
 } from "../integrations/hubspotAccounts.js";
-import { ensureGoCardlessSettings, getGoCardlessCustomerName } from "../lib/gocardlessStore.js";
+import { ensureGoCardlessSettings, getGoCardlessCustomerName, updateGoCardlessEventCustomer } from "../lib/gocardlessStore.js";
+import { ensureGoCardlessCustomerRecord } from "../lib/gocardlessEvents.js";
+import { resolveGoCardlessAlertCustomerId } from "../lib/gocardlessAlertCustomerCore.js";
 import {
   getGoCardlessHealth,
   startGoCardlessCatchup,
@@ -99,15 +104,17 @@ async function getAlertRows(filters: {
 }
 
 function formatAlertRow(row: Awaited<ReturnType<typeof getAlertRows>>[number]) {
+  const customerName = row.customer ? getGoCardlessCustomerName(row.customer) : null;
   return {
     id: row.alert.id,
     eventId: row.alert.eventId,
     severity: row.alert.severity as "red" | "amber" | "green",
-    title: row.alert.title,
-    message: row.alert.message,
-    customerId: row.alert.customerId,
-    customerName: row.customer ? getGoCardlessCustomerName(row.customer) : null,
-    hubspotCompanyId: row.alert.hubspotCompanyId,
+    title: customerName ? row.alert.title.replaceAll("GoCardless customer", customerName) : row.alert.title,
+    message: customerName ? row.alert.message.replaceAll("GoCardless customer", customerName) : row.alert.message,
+    customerId: row.customer?.id ?? row.alert.customerId,
+    customerName,
+    hubspotCompanyId: row.customer?.hubspotCompanyId ?? row.alert.hubspotCompanyId,
+    hubspotCompanyName: row.customer?.hubspotCompanyName ?? null,
     createdAt: row.alert.createdAt,
     acknowledgedBy: row.alert.acknowledgedBy,
     acknowledgedAt: row.alert.acknowledgedAt,
@@ -310,6 +317,63 @@ router.get("/alerts", async (req, res) => {
     logger.error({ operation: "direct_debits_alerts", errorType: error instanceof Error ? error.name : "UnknownError" }, "Direct Debits alerts could not be loaded");
     res.status(502).json({ error: "Direct Debits alerts are temporarily unavailable." });
   }
+});
+
+router.post("/alerts/:alertId/resolve-customer", async (req, res): Promise<void> => {
+  const params = ResolveDirectDebitsAlertCustomerParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: "Alert ID is invalid." });
+    return;
+  }
+
+  const [row] = await db.select({
+    alert: gcAlerts,
+    event: gcEvents,
+  }).from(gcAlerts)
+    .innerJoin(gcEvents, eq(gcAlerts.eventId, gcEvents.id))
+    .where(eq(gcAlerts.id, params.data.alertId))
+    .limit(1);
+  if (!row) {
+    res.status(404).json({ error: "Alert not found." });
+    return;
+  }
+
+  let customerId: string | null;
+  try {
+    customerId = await resolveGoCardlessAlertCustomerId(row.event, findGoCardlessResource);
+  } catch (error) {
+    req.log.warn({
+      operation: "direct_debits_alert_customer_lookup",
+      errorType: error instanceof Error ? error.name : "UnknownError",
+    }, "GoCardless customer lookup failed for an alert");
+    res.status(502).json({ error: "GoCardless customer details could not be retrieved. Try again shortly." });
+    return;
+  }
+  if (!customerId) {
+    res.status(404).json({ error: "No GoCardless customer link is available for this alert." });
+    return;
+  }
+
+  const customer = await ensureGoCardlessCustomerRecord(customerId);
+  if (!customer) {
+    res.status(502).json({ error: "GoCardless customer details could not be loaded. Check the integration and retry." });
+    return;
+  }
+
+  await updateGoCardlessEventCustomer(row.event.id, customerId);
+  const [updated] = await db.update(gcAlerts)
+    .set({
+      customerId,
+      hubspotCompanyId: customer.hubspotCompanyId,
+    })
+    .where(eq(gcAlerts.id, row.alert.id))
+    .returning();
+  if (!updated) {
+    res.status(404).json({ error: "Alert not found." });
+    return;
+  }
+
+  res.json(ResolveDirectDebitsAlertCustomerResponse.parse(formatAlertRow({ alert: updated, customer })));
 });
 
 router.post("/alerts/:alertId/acknowledge", async (req, res) => {

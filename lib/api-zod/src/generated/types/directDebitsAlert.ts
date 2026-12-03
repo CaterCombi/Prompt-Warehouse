@@ -19,6 +19,8 @@ export interface DirectDebitsAlert {
   customerName: string | null;
   /** @nullable */
   hubspotCompanyId: string | null;
+  /** @nullable */
+  hubspotCompanyName: string | null;
   createdAt: Date;
   /** @nullable */
   acknowledgedBy: string | null;

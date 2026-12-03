@@ -36,6 +36,8 @@ export {
   AcknowledgeDirectDebitsAlertParams,
   AcknowledgeDirectDebitsAlertBody,
   AcknowledgeDirectDebitsAlertResponse,
+  ResolveDirectDebitsAlertCustomerParams,
+  ResolveDirectDebitsAlertCustomerResponse,
   GetDirectDebitsMandatesQueryParams,
   GetDirectDebitsMandatesResponse,
   GetDirectDebitsCustomersQueryParams,

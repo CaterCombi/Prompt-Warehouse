@@ -1127,6 +1127,43 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /accounts/direct-debits/alerts/{alertId}/resolve-customer:
+    post:
+      operationId: resolveDirectDebitsAlertCustomer
+      tags: [accounts]
+      summary: Resolve customer details for an alert
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: alertId
+          in: path
+          required: true
+          schema: {type: integer, minimum: 1}
+      responses:
+        "200":
+          description: Alert enriched with customer details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectDebitsAlert"
+        "403":
+          description: Accounts access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Alert or customer link not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: Customer details could not be retrieved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /accounts/direct-debits/mandates:
     get:
       operationId: getDirectDebitsMandates
@@ -3040,11 +3077,12 @@ components:
         customerId: {type: [string, "null"]}
         customerName: {type: [string, "null"]}
         hubspotCompanyId: {type: [string, "null"]}
+        hubspotCompanyName: {type: [string, "null"]}
         createdAt: {type: string, format: date-time}
         acknowledgedBy: {type: [string, "null"]}
         acknowledgedAt: {type: [string, "null"], format: date-time}
         acknowledgementNote: {type: [string, "null"]}
-      required: [id, eventId, severity, title, message, customerId, customerName, hubspotCompanyId, createdAt, acknowledgedBy, acknowledgedAt, acknowledgementNote]
+      required: [id, eventId, severity, title, message, customerId, customerName, hubspotCompanyId, hubspotCompanyName, createdAt, acknowledgedBy, acknowledgedAt, acknowledgementNote]
 
     DirectDebitsAcknowledgeInput:
       type: object

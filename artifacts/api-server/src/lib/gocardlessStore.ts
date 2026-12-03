@@ -233,6 +233,12 @@ export async function getCustomerById(customerId: string) {
   return customer ?? null;
 }
 
+export async function updateGoCardlessEventCustomer(eventId: string, customerId: string): Promise<void> {
+  await db.update(gcEvents)
+    .set({ customerId })
+    .where(eq(gcEvents.id, eventId));
+}
+
 export async function getMandateById(mandateId: string) {
   const [mandate] = await db.select().from(gcMandates).where(eq(gcMandates.id, mandateId)).limit(1);
   return mandate ?? null;
